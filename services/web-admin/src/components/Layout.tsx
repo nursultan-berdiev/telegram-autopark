@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import SearchBox from "./SearchBox";
 import Bell from "./Bell";
 import ThemeMenu from "./ThemeMenu";
+import AssistantWidget from "./AssistantWidget";
 
 // Иконки — те же глифы, что в утверждённом макете (вариант 5).
 const NAV = [
@@ -12,7 +13,6 @@ const NAV = [
   { to: "/cars", label: "Машины", icon: "▦" },
   { to: "/drivers", label: "Водители", icon: "◍" },
   { to: "/announcements", label: "Объявления", icon: "◎" },
-  { to: "/assistant", label: "Ассистент", icon: "◈" },
   { to: "/reports", label: "Отчёты", icon: "▤" },
   { to: "/journals", label: "Журналы", icon: "≡" },
   { to: "/settings", label: "Настройки", icon: "◴" },
@@ -115,6 +115,7 @@ export default function Layout() {
       </main>
 
       <div className="scrim" onClick={closeNav} />
+      <AssistantWidget />
     </div>
   );
 }

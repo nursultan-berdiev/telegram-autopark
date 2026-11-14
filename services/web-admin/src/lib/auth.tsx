@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
+import { clearStore, storeKey } from "./chats";
 import type { WhoAmI } from "./types";
 
 interface AuthCtx {
@@ -28,6 +29,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // даже если запрос не прошёл — считаем себя вышедшими локально
     }
+    // Переписка с ассистентом лежит в браузере — после «Выйти» не оставляем её тут.
+    if (me) clearStore(storeKey(me.tg_user_id));
     setMe(null);
   };
 

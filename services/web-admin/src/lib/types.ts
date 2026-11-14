@@ -359,6 +359,12 @@ export interface PhotoInspection {
   created_at: string | null;
 }
 
+// Соответствует AssistantTurn (libs/contracts/contracts/reports.py).
+export interface AssistantTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 // Соответствует AssistantAnswer (libs/contracts/contracts/reports.py).
 export interface AssistantAnswer {
   answer: string;
