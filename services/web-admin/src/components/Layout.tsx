@@ -8,7 +8,8 @@ import ThemeMenu from "./ThemeMenu";
 
 // Иконки — те же глифы, что в утверждённом макете (вариант 5).
 const NAV = [
-  { to: "/", label: "Машины", end: true, icon: "▦" },
+  { to: "/", label: "Дашборд", end: true, icon: "◱" },
+  { to: "/cars", label: "Машины", icon: "▦" },
   { to: "/drivers", label: "Водители", icon: "◍" },
   { to: "/announcements", label: "Объявления", icon: "◎" },
   { to: "/assistant", label: "Ассистент", icon: "◈" },

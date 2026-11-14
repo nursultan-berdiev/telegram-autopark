@@ -423,6 +423,61 @@ td.nowrap { white-space: nowrap; }
   .head-actions { width: 100%; }
 }
 
+/* ===== Дашборд: слева карусели шириной в три карточки, справа — всё остальное ===== */
+.dash-grid {
+  --card-w: 300px; --card-gap: 16px;
+  display: grid; gap: 18px; align-items: start;
+  grid-template-columns: minmax(0, calc(var(--card-w) * 3 + var(--card-gap) * 2)) minmax(300px, 1fr);
+}
+.dash-main { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.dash-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-side > .card { margin: 0; }
+.dash-block-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-bottom: 10px; }
+.dash-block-head h2 { margin: 0; font-size: 20px; font-weight: 800; }
+.dash-count { margin-left: 8px; font-size: 14px; font-weight: 600; }
+.dash-block-head .btn-soft { padding: 6px 12px; font-size: 14px; }
+.carousel-nav { display: flex; gap: 6px; margin-left: auto; }
+.carousel-nav button {
+  width: 38px; height: 38px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 22px; line-height: 1;
+}
+.carousel-nav button:disabled { opacity: 0.35; cursor: default; }
+.carousel {
+  display: flex; gap: var(--card-gap); overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: none; padding-bottom: 6px;
+}
+.carousel::-webkit-scrollbar { display: none; }
+.carousel > * { flex: 0 0 calc((100% - var(--card-gap) * 2) / 3); min-width: 0; scroll-snap-align: start; }
+/* Табы — одной строкой из трёх равных кнопок: подпись переносится, а не ряд. */
+.side-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
+.side-tabs button { font-size: 13px; line-height: 1.25; padding: 7px 8px; white-space: normal; }
+/* Правая часть закреплена под шапкой и не выше экрана: табы стоят, длинный
+   список прокручивается внутри панели, короткий — панель просто короче. */
+@media (min-width: 1281px) {
+  .dash-side { position: sticky; top: 84px; max-height: calc(100vh - 100px); }
+  .dash-side > .card { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .side-tabs { flex: 0 0 auto; }
+  #side-tabpanel { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #side-tabpanel .side-list { max-height: none; overflow: visible; }
+}
+
+.side-caption { margin: -6px 0 8px; }
+.side-section { margin: 4px 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.side-section ~ .side-section { margin-top: 14px; }
+.side-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow-y: auto; }
+.side-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.side-item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.side-sub { font-size: 12.5px; }
+
+/* Уже ~1280 карточки в три колонки становятся тесными — правая часть уходит вниз. */
+@media (max-width: 1280px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .carousel > * { flex-basis: 86%; }
+  .side-list { max-height: none; }
+}
+
 /* ===== Медиа и документы ===== */
 .media-img { max-width: 100%; border-radius: 12px; display: block; }
 .card-media-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }

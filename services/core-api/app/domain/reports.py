@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -175,3 +176,67 @@ async def statement_by_car(session: AsyncSession) -> list[CarTotal]:
         CarTotal(car_id=car.id, plate=car.plate, total=float(total), count=int(count))
         for car, total, count in rows.all()
     ]
+
+
+@dataclass
+class TodayPayment:
+    driver_id: int
+    name: str
+    car_id: int | None
+    car_plate: str | None
+    due_at: datetime | None  # срок по графику; None — графика нет
+    amount_due: float | None
+    paid_today: float
+    debt_now: float
+    overdue_days: int
+    status: str  # paid | partial | unpaid
+
+
+_STATUS_ORDER = {"unpaid": 0, "partial": 1, "paid": 2}
+
+
+async def today_payments(session: AsyncSession, now: datetime, tz: str) -> list[TodayPayment]:
+    """Кто должен заплатить сегодня и заплатил ли — для дашборда.
+
+    Должен — тот, у кого срок по графику сегодня или уже прошёл. Плюс все, кто
+    сегодня заплатил: после оплаты срок уезжает вперёд, и без этого водитель
+    пропал бы из списка в момент, когда заплатил. Сначала не платившие.
+    """
+    from app.domain import payments as payments_domain  # payments → reports не импортирует
+
+    paid: dict[int, tuple[str | None, str | None, float]] = {}
+    for driver_id, name, plate, amount in await payments_domain.paid_today(session, tz, now=now):
+        _, _, before = paid.get(driver_id, (None, None, 0.0))
+        paid[driver_id] = (name, plate, before + amount)  # мог платить за две машины
+    today = now.astimezone(ZoneInfo(tz)).date()
+    # У уволенного график может остаться активным — должником он уже не считается.
+    working = set(await session.scalars(select(Driver.id).where(Driver.active.is_(True))))
+
+    rows: list[TodayPayment] = []
+    for it in await upcoming_payments(session, now):
+        if it.driver_id not in working:
+            continue
+        got = paid.pop(it.driver_id, None)
+        due_today = it.is_overdue or it.next_due.astimezone(ZoneInfo(tz)).date() <= today
+        if not (due_today or got):
+            continue
+        if got is None:
+            status = "unpaid"
+        elif it.is_overdue or (due_today and it.remaining_current > 0):
+            status = "partial"
+        else:
+            status = "paid"
+        rows.append(TodayPayment(
+            driver_id=it.driver_id, name=it.name, car_id=it.car_id,
+            car_plate=None if it.car_plate == "—" else it.car_plate,
+            due_at=it.next_due, amount_due=it.amount, paid_today=got[2] if got else 0.0,
+            debt_now=it.debt_now, overdue_days=it.overdue_days, status=status,
+        ))
+    # Заплатили сегодня, но графика нет — тоже «оплатил».
+    for driver_id, (name, plate, amount) in paid.items():
+        rows.append(TodayPayment(
+            driver_id=driver_id, name=name or "—", car_id=None, car_plate=plate, due_at=None,
+            amount_due=None, paid_today=amount, debt_now=0.0, overdue_days=0, status="paid",
+        ))
+    rows.sort(key=lambda r: (_STATUS_ORDER[r.status], -r.overdue_days, r.name))
+    return rows

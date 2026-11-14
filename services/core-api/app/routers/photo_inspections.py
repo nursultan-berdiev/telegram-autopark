@@ -58,6 +58,7 @@ def _dto(view: InspectionView) -> PhotoInspectionDTO:
 
 
 def _status_dto(status: PhotoStatus) -> PhotoStatusDTO:
+    today = photo_service.local_today(_now())
     return PhotoStatusDTO(
         driver_id=status.driver_id,
         driver_name=status.driver_name,
@@ -67,6 +68,7 @@ def _status_dto(status: PhotoStatus) -> PhotoStatusDTO:
         overdue_days=status.overdue_days,
         last_inspection_id=status.last_inspection_id,
         last_inspection_at=_utc(status.last_inspection_at),
+        days_left=(status.next_due_on - today).days,
     )
 
 

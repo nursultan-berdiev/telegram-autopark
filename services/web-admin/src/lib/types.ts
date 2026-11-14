@@ -91,6 +91,20 @@ export interface Payment {
   created_at: string | null;
 }
 
+// GET /reports/today-payments (contracts.TodayPaymentRow).
+export interface TodayPayment {
+  driver_id: number;
+  driver_name: string;
+  car_id: number | null;
+  car_plate: string | null;
+  due_at: string | null;
+  amount_due: string | null;
+  paid_today: string;
+  debt_now: string;
+  overdue_days: number;
+  status: "paid" | "partial" | "unpaid";
+}
+
 export interface Driver {
   id: number;
   tg_user_id: number;
@@ -201,6 +215,9 @@ export interface Invitation {
 
 export interface Fine {
   id: number;
+  car_id: number;
+  driver_id: number | null;
+  violation_title: string | null;
   amount: string | null;
   amount_to_pay: string | null;
   issued_at: string | null;
@@ -320,6 +337,7 @@ export interface PhotoStatus {
   overdue_days: number;
   last_inspection_id: number | null;
   last_inspection_at: string | null;
+  days_left: number | null; // до срока по календарю парка; <0 — просрочен
 }
 
 // Соответствует PhotoInspectionDTO. Боков (left/right) может не быть у старых

@@ -74,7 +74,7 @@ export default function CarDetail() {
   return (
     <>
       <p className="back">
-        <Link to="/">← К машинам</Link>
+        <Link to="/cars">← К машинам</Link>
       </p>
       <Async loading={overview.loading} error={overview.error} data={car} empty="Машина не найдена">
         {(c) => (
@@ -107,7 +107,7 @@ export default function CarDetail() {
                     confirm="Удалить машину? Доступно только для свободной машины без истории."
                     danger
                     onAction={() => api.del(`/cars/${id}`)}
-                    onDone={() => navigate("/")}
+                    onDone={() => navigate("/cars")}
                   />
                 )}
               </div>
