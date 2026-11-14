@@ -2,6 +2,14 @@
 // React — правила проверяются тестами, а карточка только раскладывает строки.
 import type { CarOverview } from "./types";
 
+type PaidFields = Pick<CarOverview, "last_payment_at" | "last_payment_amount">;
+type DueFields = Pick<CarOverview, "payment_overdue_days" | "payment_debt" | "next_payment_due" | "driver_id">;
+type InspectedFields = Pick<CarOverview, "last_inspection_at">;
+type InspectionDueFields = Pick<
+  CarOverview,
+  "driver_id" | "inspection_due_on" | "inspection_days_left" | "inspection_overdue_days"
+>;
+
 export type Tone = "bad" | "warn" | "ok" | "muted";
 export interface Line {
   text: string;
@@ -35,12 +43,12 @@ export function shortDate(iso: string | null, now: Date = new Date()): string {
   return (d.getFullYear() === now.getFullYear() ? DAY_MONTH : FULL_DATE).format(d);
 }
 
-export function lastPayment(c: CarOverview, now?: Date): Line {
+export function lastPayment(c: PaidFields, now?: Date): Line {
   if (!c.last_payment_at) return { text: "оплат не было", tone: "muted" };
   return { text: `${shortDate(c.last_payment_at, now)} · ${money(c.last_payment_amount)}`, tone: "ok" };
 }
 
-export function paymentDue(c: CarOverview, now?: Date): Line | null {
+export function paymentDue(c: DueFields, now?: Date): Line | null {
   if (c.payment_overdue_days > 0) {
     return { text: `просрочка ${c.payment_overdue_days} дн. · долг ${money(c.payment_debt)}`, tone: "bad" };
   }
@@ -62,15 +70,16 @@ export function engine(c: CarOverview): Line {
   return { text: "не заблокирован", tone: "ok" };
 }
 
-export function lastInspection(c: CarOverview, now?: Date): Line {
+export function lastInspection(c: InspectedFields, now?: Date): Line {
   if (!c.last_inspection_at) return { text: "ещё не было", tone: "muted" };
   return { text: `был ${shortDate(c.last_inspection_at, now)}`, tone: "muted" };
 }
 
 // «Сегодня/завтра» — по календарю парка: inspection_days_left считает бэкенд.
-export function inspectionDue(c: CarOverview, now?: Date): Line {
+// missing — почему осмотр не нужен: у машины нет водителя, у водителя нет машины.
+export function inspectionDue(c: InspectionDueFields, now?: Date, missing = "нет водителя"): Line {
   const left = c.inspection_days_left;
-  if (!c.driver_id || !c.inspection_due_on || left == null) return { text: "не нужен: нет водителя", tone: "muted" };
+  if (!c.driver_id || !c.inspection_due_on || left == null) return { text: `не нужен: ${missing}`, tone: "muted" };
   if (c.inspection_overdue_days > 0) return { text: `просрочен на ${c.inspection_overdue_days} дн.`, tone: "bad" };
   if (left <= 0) return { text: "нужно сделать сегодня", tone: "warn" };
   if (left === 1) return { text: "нужно сделать завтра", tone: "warn" };

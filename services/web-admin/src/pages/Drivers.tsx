@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { api } from "../lib/api";
 import { Async, Card } from "../components/ui";
-import type { Car, Driver, Invitation } from "../lib/types";
+import { DriverSelfie, ToneLine } from "../components/CarPhoto";
+import { inspectionDue, lastInspection, lastPayment, paymentDue, shortDate } from "../lib/carStatus";
+import type { Car, DriverOverview, Invitation } from "../lib/types";
 
 function InviteDriver() {
   const freeCars = useApi<Car[]>("/cars?free=true");
@@ -53,33 +55,91 @@ function InviteDriver() {
   );
 }
 
+function DriverCard({ d }: { d: DriverOverview }) {
+  // Подписи общие с машинами: для оплаты «субъект» — сам водитель, для фотоконтроля
+  // осмотр нужен только водителю с машиной.
+  const pay = { ...d, driver_id: d.id };
+  const photo = { ...d, driver_id: d.car_id ? d.id : null };
+  return (
+    <article className="car-card">
+      <Link to={`/drivers/${d.id}`} className="car-photo selfie" tabIndex={-1}>
+        <DriverSelfie id={d.id} name={d.full_name} hasSelfie={d.has_selfie} />
+      </Link>
+      <div className="car-body">
+        <div className="car-head">
+          <div className="car-title">
+            <div className="driver-name">{d.full_name}</div>
+            <div className="car-model">{d.phone ? <a href={`tel:${d.phone}`}>{d.phone}</a> : "телефон не указан"}</div>
+          </div>
+          <div className="car-badges">
+            {!d.active && <span className="chip">уволен {shortDate(d.fired_at)}</span>}
+            {d.unpaid_fines > 0 && <span className="chip bad">Штрафы: {d.unpaid_fines}</span>}
+          </div>
+        </div>
+        <dl className="car-facts">
+          <dt>Машина</dt>
+          <dd>
+            {d.car_id ? (
+              <>
+                <Link to={`/cars/${d.car_id}`}>{d.car_plate}</Link>
+                {d.car_model && <span className="muted"> · {d.car_model}</span>}
+              </>
+            ) : (
+              <span className="tone-muted">без машины</span>
+            )}
+          </dd>
+          <dt>Оплата</dt>
+          <dd>
+            <ToneLine line={lastPayment(d)} />
+            <ToneLine line={d.active ? paymentDue(pay) : null} sub />
+          </dd>
+          <dt>Фотоконтроль</dt>
+          <dd>
+            <ToneLine line={lastInspection(d)} />
+            <ToneLine line={inspectionDue(photo, undefined, d.active ? "нет машины" : "уволен")} sub />
+          </dd>
+          <dt>В парке</dt>
+          <dd className="tone-muted">с {shortDate(d.hired_at)}</dd>
+        </dl>
+        <Link className="btn-soft car-more" to={`/drivers/${d.id}`}>
+          Подробнее
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 export default function Drivers() {
   const [active, setActive] = useState(true);
-  const { data, error, loading } = useApi<Driver[]>(`/drivers?active=${active}`);
+  const [inviting, setInviting] = useState(false);
+  const list = useApi<DriverOverview[]>(`/drivers/overview?active=${active}`);
+
   return (
     <>
-      <h1>Водители</h1>
-      <InviteDriver />
-      <div className="tabs">
-        <button className={active ? "active" : ""} onClick={() => setActive(true)}>Активные</button>
-        <button className={!active ? "active" : ""} onClick={() => setActive(false)}>Уволенные</button>
+      <div className="cars-head">
+        <h1>Водители</h1>
+        <div className="head-actions">
+          <div className="seg" role="group" aria-label="Какие водители">
+            <button type="button" aria-pressed={active} className={active ? "active" : ""} onClick={() => setActive(true)}>
+              Работают
+            </button>
+            <button type="button" aria-pressed={!active} className={!active ? "active" : ""} onClick={() => setActive(false)}>
+              Уволенные
+            </button>
+          </div>
+          <button type="button" onClick={() => setInviting((v) => !v)}>
+            {inviting ? "Скрыть" : "+ Пригласить водителя"}
+          </button>
+        </div>
       </div>
-      <Async loading={loading} error={error} data={data} empty="Нет водителей">
+      {inviting && <InviteDriver />}
+      <Async loading={list.loading} error={list.error} data={list.data} empty={active ? "Работающих водителей нет" : "Уволенных нет"}>
         {(rows) => (
-          <table>
-            <thead>
-              <tr><th>Имя</th><th>Телефон</th><th>Машина</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={d.id}>
-                  <td><Link to={`/drivers/${d.id}`}>{d.full_name}</Link></td>
-                  <td>{d.phone ?? "—"}</td>
-                  <td>{d.car_plate ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="car-grid">
+            {rows.map((d) => (
+              <DriverCard key={d.id} d={d} />
+            ))}
+          </div>
         )}
       </Async>
     </>

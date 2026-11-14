@@ -392,6 +392,37 @@ a.chip:hover { text-decoration: none; border-color: var(--brand); }
   .facts-list { grid-template-columns: 92px 1fr; }
 }
 
+/* ===== Водители: карточки и страница водителя ===== */
+.head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.seg button { border: none; border-radius: 0; }
+.car-photo.selfie { aspect-ratio: 4 / 3; }
+.selfie-img { object-position: center 30%; }
+.driver-name { font-weight: 800; font-size: 17px; line-height: 1.25; }
+
+.driver-id { display: grid; grid-template-columns: 210px 1fr; gap: 18px; align-items: start; }
+.driver-selfie { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--soft); }
+.driver-car { display: flex; align-items: center; gap: 12px; color: inherit; }
+.driver-car:hover { text-decoration: none; }
+.driver-car:hover b { color: var(--accent); }
+.driver-car .line-sub { display: block; margin-top: 2px; }
+.driver-car-photo {
+  position: relative; flex: 0 0 auto; width: 132px; aspect-ratio: 16 / 10;
+  border-radius: 10px; overflow: hidden; background: var(--soft);
+}
+.insp-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px; }
+.insp-strip-img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--soft); }
+a.insp-row-pick { display: block; color: inherit; }
+a.insp-row-pick:hover { text-decoration: none; background: var(--soft); border-radius: 10px; }
+td.nowrap { white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .driver-id { grid-template-columns: 1fr; }
+  .driver-selfie { max-width: 260px; }
+  .insp-strip { grid-template-columns: repeat(3, 1fr); }
+  .head-actions { width: 100%; }
+}
+
 /* ===== Медиа и документы ===== */
 .media-img { max-width: 100%; border-radius: 12px; display: block; }
 .card-media-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }

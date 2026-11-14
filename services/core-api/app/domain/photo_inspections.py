@@ -461,3 +461,12 @@ async def last_by_car(session: AsyncSession) -> dict[int, datetime]:
         .group_by(PhotoInspection.car_id)
     )
     return {car_id: at for car_id, at in rows.all()}
+
+
+async def last_by_driver(session: AsyncSession) -> dict[int, datetime]:
+    """Когда каждый водитель последний раз сдавал фотоконтроль — по любой машине."""
+    rows = await session.execute(
+        select(PhotoInspection.driver_id, func.max(PhotoInspection.created_at))
+        .group_by(PhotoInspection.driver_id)
+    )
+    return {driver_id: at for driver_id, at in rows.all()}

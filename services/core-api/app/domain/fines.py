@@ -125,6 +125,7 @@ async def list_fleet_fines(
     session: AsyncSession,
     *,
     car_id: int | None = None,
+    driver_id: int | None = None,
     only_unpaid: bool = True,
     limit: int = 200,
 ) -> list[tuple[Fine, str]]:
@@ -141,6 +142,8 @@ async def list_fleet_fines(
     )
     if car_id is not None:
         stmt = stmt.where(Fine.car_id == car_id)
+    if driver_id is not None:
+        stmt = stmt.where(Fine.driver_id == driver_id)
     if only_unpaid:
         stmt = stmt.where(Fine.status == FineStatus.unpaid)
     result = await session.execute(stmt)

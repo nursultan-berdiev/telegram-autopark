@@ -146,13 +146,15 @@ async def import_car_fines(
 async def list_fleet_fines(
     only_unpaid: bool = True,
     car_id: int | None = None,
+    driver_id: int | None = None,
     limit: int = 200,
     session: AsyncSession = Depends(get_session),
     _: int = Depends(require_admin_actor),
 ) -> list[FineDTO]:
-    """Штрафы всего парка одним запросом — экран «все штрафы» у админа."""
+    """Штрафы парка одним запросом; car_id / driver_id сужают до машины или водителя."""
     rows = await fines_service.list_fleet_fines(
-        session, car_id=car_id, only_unpaid=only_unpaid, limit=min(limit, 500)
+        session, car_id=car_id, driver_id=driver_id, only_unpaid=only_unpaid,
+        limit=min(limit, 500),
     )
     return [_fine_dto(fine, plate) for fine, plate in rows]
 

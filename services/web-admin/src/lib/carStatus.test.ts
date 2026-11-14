@@ -51,5 +51,6 @@ describe("карточка машины", () => {
     const tomorrow = car({ inspection_due_on: "2026-11-15", inspection_days_left: 1 });
     expect(inspectionDue(tomorrow, NOW).text).toBe("нужно сделать завтра");
     expect(inspectionDue(car(), NOW).text).toBe("следующий до 20.11");
+    expect(inspectionDue(none, NOW, "нет машины").text).toBe("не нужен: нет машины"); // водитель без машины
   });
 });

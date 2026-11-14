@@ -1,7 +1,7 @@
 """DTO водителей и приглашений."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from .common import DTO
@@ -20,6 +20,35 @@ class DriverDTO(DTO):
     active: bool = True
     fired_at: datetime | None = None
     created_at: datetime | None = None
+
+
+class DriverOverviewDTO(DTO):
+    """Карточка водителя в разделе «Водители»: всё главное без перехода."""
+
+    id: int
+    full_name: str
+    phone: str | None = None
+    has_selfie: bool = False
+    active: bool = True
+    hired_at: datetime | None = None
+    fired_at: datetime | None = None
+    car_id: int | None = None
+    car_plate: str | None = None
+    car_model: str | None = None
+    payments_count: int = 0
+    total_paid: Decimal = Decimal(0)
+    last_payment_at: datetime | None = None  # дата из чека, а если её нет — время приёма
+    last_payment_amount: Decimal | None = None
+    schedule_amount: Decimal | None = None  # None — графика нет
+    schedule_period: str | None = None
+    next_payment_due: datetime | None = None
+    payment_overdue_days: int = 0
+    payment_debt: Decimal = Decimal(0)
+    last_inspection_at: datetime | None = None
+    inspection_due_on: date | None = None  # None — фотоконтроль не нужен (нет машины)
+    inspection_overdue_days: int = 0
+    inspection_days_left: int | None = None
+    unpaid_fines: int = 0
 
 
 class DriverStatsDTO(DTO):

@@ -39,6 +39,7 @@ async def list_outbound(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     kind: str | None = Query(default=None),
+    recipient: int | None = Query(default=None, description="tg_user_id получателя"),
     session: AsyncSession = Depends(get_session),
     _: int = Depends(require_admin_actor),
 ) -> list[OutboundMessageAdminDTO]:
@@ -51,6 +52,8 @@ async def list_outbound(
     )
     if kind:
         stmt = stmt.where(OutboundMessage.kind == kind)
+    if recipient is not None:
+        stmt = stmt.where(OutboundMessage.recipient_tg_user_id == recipient)
     rows = (await session.scalars(stmt)).all()
     return [
         OutboundMessageAdminDTO(

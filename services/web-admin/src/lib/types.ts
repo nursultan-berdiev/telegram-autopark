@@ -52,6 +52,45 @@ export interface CarPayment {
   created_at: string | null;
 }
 
+// GET /drivers/overview — карточка водителя (contracts.DriverOverviewDTO).
+export interface DriverOverview {
+  id: number;
+  full_name: string;
+  phone: string | null;
+  has_selfie: boolean;
+  active: boolean;
+  hired_at: string | null;
+  fired_at: string | null;
+  car_id: number | null;
+  car_plate: string | null;
+  car_model: string | null;
+  payments_count: number;
+  total_paid: string;
+  last_payment_at: string | null;
+  last_payment_amount: string | null;
+  schedule_amount: string | null;
+  schedule_period: string | null;
+  next_payment_due: string | null;
+  payment_overdue_days: number;
+  payment_debt: string;
+  last_inspection_at: string | null;
+  inspection_due_on: string | null;
+  inspection_overdue_days: number;
+  inspection_days_left: number | null;
+  unpaid_fines: number;
+}
+
+// GET /drivers/{id}/payments (contracts.PaymentDTO).
+export interface Payment {
+  id: number;
+  driver_id: number;
+  car_id: number | null;
+  amount: string;
+  paid_at: string | null;
+  receipt_kind: string;
+  created_at: string | null;
+}
+
 export interface Driver {
   id: number;
   tg_user_id: number;
@@ -61,6 +100,7 @@ export interface Driver {
   car_id: number | null;
   car_plate: string | null;
   active: boolean;
+  fired_at: string | null;
   created_at: string | null;
 }
 

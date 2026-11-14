@@ -26,6 +26,7 @@ from .documents import (
 )
 from .drivers import (
     DriverDTO,
+    DriverOverviewDTO,
     DriverRegister,
     DriverStatsDTO,
     DriverWithStats,
@@ -86,7 +87,7 @@ from .telemetry import TelemetryBatchResult, TelemetryPoint
 __all__ = [
     "DTO", "Problem", "Role",
     "CarDTO", "CarCreate", "CarOverviewDTO", "CarStateDTO", "TrackerDTO", "TrackerUpsert",
-    "DriverDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister",
+    "DriverDTO", "DriverOverviewDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister",
     "MeDTO", "InvitationDTO", "InviteCheckDTO",
     "ScheduleDTO", "ScheduleStatusDTO", "ScheduleWithStatus", "ScheduleUpsert",
     "PaymentDTO", "CarPaymentDTO", "PaymentCreate", "PaymentResult", "RecognizedReceiptDTO",

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, func, select
@@ -116,6 +117,35 @@ async def last_by_car(session: AsyncSession) -> dict[int, Payment]:
         select(Payment).join(ranked, ranked.c.id == Payment.id).where(ranked.c.rn == 1)
     )
     return {payment.car_id: payment for payment in rows}
+
+
+async def last_by_driver(session: AsyncSession) -> dict[int, Payment]:
+    """Последняя оплата каждого водителя — одним запросом."""
+    ranked = (
+        select(
+            Payment.id,
+            func.row_number()
+            .over(
+                partition_by=Payment.driver_id,
+                order_by=(_paid_moment().desc(), Payment.id.desc()),
+            )
+            .label("rn"),
+        )
+        .subquery()
+    )
+    rows = await session.scalars(
+        select(Payment).join(ranked, ranked.c.id == Payment.id).where(ranked.c.rn == 1)
+    )
+    return {payment.driver_id: payment for payment in rows}
+
+
+async def totals_by_driver(session: AsyncSession) -> dict[int, tuple[int, Decimal]]:
+    """Сколько раз и сколько всего заплатил каждый водитель."""
+    rows = await session.execute(
+        select(Payment.driver_id, func.count(Payment.id), func.sum(Payment.amount))
+        .group_by(Payment.driver_id)
+    )
+    return {driver_id: (count, Decimal(total or 0)) for driver_id, count, total in rows.all()}
 
 
 async def list_recent(
