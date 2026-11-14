@@ -37,6 +37,7 @@ from .drivers import (
 from .fleet import (
     FineCreate,
     FineDTO,
+    FineLiveDTO,
     FineImportItem,
     FineImportResult,
     MaintenanceDTO,
@@ -99,7 +100,7 @@ __all__ = [
     "TelemetryPoint", "TelemetryBatchResult",
     "CommandRequest", "CommandDTO", "CommandResult",
     "RuleDTO", "RuleUpsert", "AlertDTO",
-    "FineDTO", "FineCreate", "FineImportItem", "FineImportResult",
+    "FineDTO", "FineLiveDTO", "FineCreate", "FineImportItem", "FineImportResult",
     "MaintenanceDTO", "MaintenanceUpsert",
     "PeriodicTaskDTO", "PeriodicTaskUpsert", "PeriodicTaskPatch", "TaskRunDTO",
     "AnnouncementCreate", "AnnouncementDTO",

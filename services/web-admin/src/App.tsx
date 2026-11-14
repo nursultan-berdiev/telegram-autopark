@@ -11,6 +11,8 @@ import Announcements from "./pages/Announcements";
 import Settings from "./pages/Settings";
 import InspectionAlbum from "./pages/InspectionAlbum";
 import Assistant from "./pages/Assistant";
+import Fines from "./pages/Fines";
+import FineDetail from "./pages/FineDetail";
 import Reports from "./pages/Reports";
 import Journals from "./pages/Journals";
 
@@ -26,6 +28,8 @@ function Gate() {
         <Route path="cars/:id" element={<CarDetail />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="drivers/:id" element={<DriverDetail />} />
+        <Route path="fines" element={<Fines />} />
+        <Route path="fines/:id" element={<FineDetail />} />
         <Route path="announcements" element={<Announcements />} />
         <Route path="settings" element={<Settings />} />
         {/* Старые адреса: фотоконтроль — у машин, задачи и документы — в «Настройках». */}

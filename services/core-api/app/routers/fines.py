@@ -10,13 +10,14 @@ from app.auth import require_admin_actor, require_core, require_import_actor
 from app.db.models import Fine
 from app.db.session import get_session
 from app.domain import cars as cars_service
+from app.domain import fine_live as fine_live_service
 from app.domain import fines as fines_service
 from app.domain import periodic as periodic_service
 from app.errors import DomainError, NotFound
 from app.routers.periodic import run_dto
 from app.tasks import fines_tolom
 from app.tasks.celery_app import celery_app
-from contracts import FineCreate, FineDTO, FineImportItem, FineImportResult, TaskRunDTO
+from contracts import FineCreate, FineDTO, FineImportItem, FineImportResult, FineLiveDTO, TaskRunDTO
 
 router = APIRouter()
 
@@ -201,6 +202,20 @@ async def get_car_fine(
     if found is None:
         raise NotFound("штраф не найден")
     return _fine_dto(*found)
+
+
+@router.get("/fines/{fine_id}/live", response_model=FineLiveDTO)
+async def get_fine_live(
+    fine_id: int,
+    session: AsyncSession = Depends(get_session),
+    # Админ-гейт, а не просто токен: маршрут ходит во внешний госсервис.
+    _: int = Depends(require_admin_actor),
+) -> FineLiveDTO:
+    """Штраф глазами tolom.kg прямо сейчас — только для страницы штрафа, не для списков."""
+    found = await fine_live_service.live(session, fine_id)
+    if found is None:
+        raise NotFound("штраф не найден")
+    return found
 
 
 @router.post("/fines/{fine_id}/pay", response_model=FineDTO)

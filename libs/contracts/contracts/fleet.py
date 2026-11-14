@@ -41,6 +41,34 @@ class FineDTO(DTO):
     created_at: datetime | None = None
 
 
+class FineLiveDTO(DTO):
+    """Штраф глазами tolom.kg на момент открытия карточки; в БД не пишется.
+
+    state: listed — числится неоплаченным; missing — в сервисе его больше нет
+    (обычно значит «оплачен»); unknown — сервис ответил, но его итоги не сошлись
+    с разобранным, вывод делать нельзя; unavailable — сверять не с чем (штраф
+    заведён вручную); error — сервис не ответил или отказал.
+    """
+
+    state: str
+    reason: str | None = None
+    checked_at: datetime | None = None
+    amount: Decimal | None = None
+    amount_to_pay: Decimal | None = None
+    discount_days_left: int | None = None
+    delivery_date: date | None = None
+    place: str | None = None
+    article: str | None = None
+    violation_title: str | None = None
+    protocol_kind: str | None = None
+    payment_code: str | None = None
+    # Машина по реестру сервиса — сверить с тем, что записано у нас.
+    vehicle_brand: str | None = None
+    vehicle_model: str | None = None
+    vehicle_year: str | None = None
+    vehicle_color: str | None = None
+
+
 class FineCreate(DTO):
     driver_id: int | None = None
     amount: Decimal | None = None

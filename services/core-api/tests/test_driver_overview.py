@@ -72,7 +72,8 @@ async def test_driver_overview_card(session, client):
     assert c["payments_count"] == 2 and float(c["total_paid"]) == 2400
     assert float(c["last_payment_amount"]) == 1500
     assert float(c["schedule_amount"]) == 1800 and c["schedule_period"]
-    assert c["payment_overdue_days"] >= 2 and float(c["payment_debt"]) > 0
+    # Срок 2 дня назад; воскресенье в днях просрочки не считается — отсюда >= 1.
+    assert c["payment_overdue_days"] >= 1 and float(c["payment_debt"]) > 0
     assert c["last_inspection_at"] is not None and c["inspection_days_left"] == 3
     assert c["unpaid_fines"] == 1
 

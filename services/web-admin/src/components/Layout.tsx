@@ -12,6 +12,7 @@ const NAV = [
   { to: "/", label: "Дашборд", end: true, icon: "◱" },
   { to: "/cars", label: "Машины", icon: "▦" },
   { to: "/drivers", label: "Водители", icon: "◍" },
+  { to: "/fines", label: "Штрафы", icon: "◇" },
   { to: "/announcements", label: "Объявления", icon: "◎" },
   { to: "/reports", label: "Отчёты", icon: "▤" },
   { to: "/journals", label: "Журналы", icon: "≡" },

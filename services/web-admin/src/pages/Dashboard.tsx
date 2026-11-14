@@ -5,6 +5,7 @@ import { Async, Card } from "../components/ui";
 import CarCard from "../components/CarCard";
 import DriverCard from "../components/DriverCard";
 import { money, shortDate } from "../lib/carStatus";
+import { fineTitle, payNow } from "../lib/fines";
 import type { CarOverview, DriverOverview, Fine, PhotoStatus, TodayPayment } from "../lib/types";
 
 // Ряд карточек со стрелками: каждое нажатие сдвигает на одну карточку.
@@ -60,15 +61,16 @@ function FinesPanel({ plates }: { plates: Map<number, string> }) {
         {(rows) => (
           <ul className="side-list">
             {rows.map((f) => (
-              <li key={f.id} className="side-item">
-                <div className="side-item-top">
-                  <Link to={`/cars/${f.car_id}`}>{plates.get(f.car_id) ?? `машина ${f.car_id}`}</Link>
-                  <b className="tone-bad">{money(f.amount_to_pay ?? f.amount)}</b>
-                </div>
-                <div className="muted side-sub">
-                  {shortDate(f.issued_at)}
-                  {f.violation_title ? ` · ${f.violation_title}` : ""}
-                </div>
+              <li key={f.id}>
+                <Link to={`/fines/${f.id}`} className="side-item side-link" title="Открыть штраф">
+                  <div className="side-item-top">
+                    <b>{plates.get(f.car_id) ?? f.car_plate ?? `машина ${f.car_id}`}</b>
+                    <b className="tone-bad">{money(payNow(f))}</b>
+                  </div>
+                  <div className="muted side-sub">
+                    {shortDate(f.issued_at)} · {fineTitle(f)}
+                  </div>
+                </Link>
               </li>
             ))}
           </ul>

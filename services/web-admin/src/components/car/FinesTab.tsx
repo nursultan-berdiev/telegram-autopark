@@ -1,6 +1,8 @@
 import { useApi } from "../../lib/hooks";
 import { api } from "../../lib/api";
+import { Link } from "react-router-dom";
 import { money } from "../../lib/carStatus";
+import { fineTitle, payNow } from "../../lib/fines";
 import { ActionButton, Async, fmtDate } from "../ui";
 import type { Fine } from "../../lib/types";
 
@@ -11,11 +13,12 @@ export default function FinesTab({ carId }: { carId: string }) {
       {(rows) => (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Сумма</th><th>Выписан</th><th>Статус</th><th>Оплачен</th><th></th></tr></thead>
+            <thead><tr><th>Нарушение</th><th>Сумма</th><th>Выписан</th><th>Статус</th><th>Оплачен</th><th></th></tr></thead>
             <tbody>
               {rows.map((f) => (
                 <tr key={f.id} className={f.paid_at ? "" : "overdue"}>
-                  <td>{money(f.amount_to_pay ?? f.amount)}</td>
+                  <td><Link to={`/fines/${f.id}`}>{fineTitle(f)}</Link></td>
+                  <td>{money(payNow(f))}</td>
                   <td>{fmtDate(f.issued_at)}</td>
                   <td>{f.status === "paid" ? "оплачен" : "не оплачен"}</td>
                   <td>{f.paid_at ? fmtDate(f.paid_at) : "нет"}</td>

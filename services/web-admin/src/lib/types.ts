@@ -213,16 +213,67 @@ export interface Invitation {
   ttl_label: string;
 }
 
+// Соответствует FineDTO (libs/contracts/contracts/fleet.py).
 export interface Fine {
   id: number;
   car_id: number;
   driver_id: number | null;
   violation_title: string | null;
   amount: string | null;
-  amount_to_pay: string | null;
+  amount_to_pay: string | null; // со скидкой; пусто — источник скидку не знает
+  discount_days_left: number | null;
+  discount_until: string | null; // YYYY-MM-DD; пусто — постановление не вручено
   issued_at: string | null;
   status: string;
   paid_at: string | null;
+  paid_by: string | null;
+  source: string;
+  external_ref: string | null; // номер постановления
+  article: string | null;
+  place: string | null;
+  payment_code: string | null;
+  protocol_kind: string | null; // bg — автофиксация, erpn — электронный протокол
+  delivery_date: string | null;
+  last_seen_at: string | null;
+  last_seen_source: string | null;
+  note: string | null;
+  car_plate: string | null;
+  created_at: string | null;
+}
+
+// GET /fines/{id}/live — штраф глазами tolom.kg сейчас (contracts.FineLiveDTO).
+export interface FineLive {
+  state: "listed" | "missing" | "unknown" | "unavailable" | "error";
+  reason: string | null;
+  checked_at: string | null;
+  amount: string | null;
+  amount_to_pay: string | null;
+  discount_days_left: number | null;
+  delivery_date: string | null;
+  place: string | null;
+  article: string | null;
+  violation_title: string | null;
+  protocol_kind: string | null;
+  payment_code: string | null;
+  vehicle_brand: string | null;
+  vehicle_model: string | null;
+  vehicle_year: string | null;
+  vehicle_color: string | null;
+}
+
+// GET /reports/by-driver и /reports/by-car (contracts.DriverTotalRow / CarTotalRow).
+export interface DriverTotalRow {
+  driver_id: number;
+  driver_name: string;
+  car_plate: string | null;
+  payments_count: number;
+  total: string;
+}
+export interface CarTotalRow {
+  car_id: number;
+  plate: string;
+  payments_count: number;
+  total: string;
 }
 
 // Соответствует CarDriverRow (libs/contracts/contracts/reports.py).
