@@ -7,15 +7,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Form, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_core, require_perm
+from app.auth import need, require_access, require_core
+from app.domain.access import Access
 from app.db.models import Document
 from app.db.session import get_session
 from app.domain import cars as cars_service
 from app.domain import documents as documents_service
 from app.errors import NotFound
+from app.routers.media import store_document
 from contracts import DocumentCreate, DocumentDTO, DocumentPatch
 
 router = APIRouter()
@@ -76,12 +78,19 @@ async def get_document(
     return _dto(document)
 
 
+def _section(car_id: int | None) -> str:
+    # Документ машины — часть машины, общий документ парка — настройки.
+    return "cars" if car_id is not None else "settings"
+
+
 @router.post("/documents", response_model=DocumentDTO, status_code=201)
 async def add_document(
     payload: DocumentCreate,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_perm("settings")),
+    access: Access = Depends(require_access),
 ) -> DocumentDTO:
+    need(access, _section(payload.car_id))
+    actor = access.tg_user_id
     document = await documents_service.add_document(
         session,
         car_id=payload.car_id,
@@ -95,13 +104,48 @@ async def add_document(
     return _dto(document)
 
 
+@router.post("/documents/upload", response_model=DocumentDTO, status_code=201)
+async def upload_document(
+    file: UploadFile,
+    title: str = Form(...),
+    car_id: int | None = Form(default=None),
+    session: AsyncSession = Depends(get_session),
+    access: Access = Depends(require_access),
+) -> DocumentDTO:
+    """Документ из веб-админки: файл уходит в Telegram тем же путём, что фото машины."""
+    need(access, _section(car_id))
+    if car_id is not None and await cars_service.get_car(session, car_id) is None:
+        raise NotFound(f"машина {car_id} не найдена")
+    documents_service.check_title(title)  # до загрузки: пустое название не должно стоить отправки в Telegram
+    stored = await store_document(file)
+    document = await documents_service.add_document(
+        session,
+        car_id=car_id,
+        title=title,
+        file_id=stored["file_id"],
+        file_kind=stored.get("file_kind", "document"),
+        file_name=(stored.get("file_name") or file.filename or None),
+        file_size=stored.get("file_size"),
+        created_by=access.tg_user_id,
+    )
+    return _dto(document)
+
+
+async def _document_or_404(session: AsyncSession, document_id: int) -> Document:
+    document = await documents_service.get_document(session, document_id)
+    if document is None:
+        raise NotFound(f"документ {document_id} не найден")
+    return document
+
+
 @router.patch("/documents/{document_id}", response_model=DocumentDTO)
 async def rename_document(
     document_id: int,
     payload: DocumentPatch,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_perm("settings")),
+    access: Access = Depends(require_access),
 ) -> DocumentDTO:
+    need(access, _section((await _document_or_404(session, document_id)).car_id))
     document = await documents_service.rename_document(session, document_id, payload.title)
     if document is None:
         raise NotFound(f"документ {document_id} не найден")
@@ -112,8 +156,9 @@ async def rename_document(
 async def delete_document(
     document_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_perm("settings")),
+    access: Access = Depends(require_access),
 ) -> Response:
+    need(access, _section((await _document_or_404(session, document_id)).car_id))
     if not await documents_service.delete_document(session, document_id):
         raise NotFound(f"документ {document_id} не найден")
     return Response(status_code=204)

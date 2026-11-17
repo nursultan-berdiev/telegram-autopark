@@ -2,7 +2,8 @@
 import { api } from "../../lib/api";
 import { useCan } from "../../lib/auth";
 import { dayStr, expiry, toInput, toPatch, type Kind } from "../../lib/fields";
-import type { Driver, DriverOverview } from "../../lib/types";
+import type { Driver, DriverDocument, DriverOverview } from "../../lib/types";
+import { DocPhotos, ReadByAi } from "./DocPhotos";
 import { DriverSelfie } from "../CarPhoto";
 import { EditTools, InlineError, Row, useInline } from "../Inline";
 import PhotoSwap from "../PhotoSwap";
@@ -82,7 +83,7 @@ export function Identity({ drv, driver, onSaved }: { drv: DriverOverview; driver
   );
 }
 
-export function Passport({ driver, onSaved }: { driver: Driver; onSaved: () => void }) {
+export function Passport({ driver, docs, onSaved, onDocsChanged }: { driver: Driver; docs: DriverDocument[]; onSaved: () => void; onDocsChanged: () => void }) {
   const can = useCan("drivers");
   const ed = useBlock(driver, ["passport_number", "passport_issued_by", "passport_issued_on", "passport_expires_on"], onSaved);
   return (
@@ -94,11 +95,13 @@ export function Passport({ driver, onSaved }: { driver: Driver; onSaved: () => v
         <Row ed={ed} label="Действителен" name="passport_expires_on" type="date" view={expiryView(driver.passport_expires_on)} />
       </dl>
       <InlineError ed={ed} />
+      <DocPhotos driverId={driver.id} group="passport" docs={docs} onChanged={onDocsChanged} />
+      <ReadByAi driver={driver} group="passport" docs={docs} onApplied={onSaved} />
     </Card>
   );
 }
 
-export function License({ driver, onSaved }: { driver: Driver; onSaved: () => void }) {
+export function License({ driver, docs, onSaved, onDocsChanged }: { driver: Driver; docs: DriverDocument[]; onSaved: () => void; onDocsChanged: () => void }) {
   const can = useCan("drivers");
   const ed = useBlock(driver, ["license_number", "license_categories", "license_issued_on", "license_expires_on"], onSaved);
   return (
@@ -110,6 +113,8 @@ export function License({ driver, onSaved }: { driver: Driver; onSaved: () => vo
         <Row ed={ed} label="Действует" name="license_expires_on" type="date" view={expiryView(driver.license_expires_on)} />
       </dl>
       <InlineError ed={ed} />
+      <DocPhotos driverId={driver.id} group="license" docs={docs} onChanged={onDocsChanged} />
+      <ReadByAi driver={driver} group="license" docs={docs} onApplied={onSaved} />
     </Card>
   );
 }

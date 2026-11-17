@@ -12,7 +12,7 @@ export function MediaImage({
   className,
   fallback,
 }: {
-  kind: "car-photo" | "driver-selfie" | "document" | "inspection" | "payment-receipt";
+  kind: "car-photo" | "driver-selfie" | "driver-document" | "document" | "inspection" | "payment-receipt";
   refId: number | string;
   angle?: string;
   // Метка версии файла: после замены фото адрес меняется и кэш браузера не мешает.

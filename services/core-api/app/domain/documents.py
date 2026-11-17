@@ -13,6 +13,15 @@ from app.errors import NotFound, Validation
 from contracts import DOCUMENT_MAX_TITLE
 
 
+def check_title(title: str) -> str:
+    name = title.strip()
+    if not name:
+        raise Validation("пустое название документа")
+    if len(name) > DOCUMENT_MAX_TITLE:
+        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    return name
+
+
 async def add_document(
     session: AsyncSession,
     *,
@@ -25,11 +34,7 @@ async def add_document(
     created_by: int,
 ) -> Document:
     """Заводит документ. Поля файла уже проверены контрактом DocumentCreate."""
-    name = title.strip()
-    if not name:
-        raise Validation("пустое название документа")
-    if len(name) > DOCUMENT_MAX_TITLE:
-        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    name = check_title(title)
     if car_id is not None and await session.get(Car, car_id) is None:
         raise NotFound(f"машина {car_id} не найдена")
 

@@ -12,6 +12,7 @@ from app.keyboards.photo import BTN_PHOTO
 BTN_PAY = "💳 Оплатить"
 BTN_MY_SCHEDULE = "📅 Мой график"
 BTN_MY_FINES = "🧾 Мои штрафы"
+BTN_MY_DOCS = "🪪 Мои документы"
 
 
 def driver_menu() -> ReplyKeyboardMarkup:
@@ -22,6 +23,7 @@ def driver_menu() -> ReplyKeyboardMarkup:
     builder.button(text=BTN_ANNOUNCEMENTS)
     builder.button(text=BTN_DOCUMENTS)
     builder.button(text=BTN_PHOTO)
+    builder.button(text=BTN_MY_DOCS)
     builder.adjust(2)
     return builder.as_markup(resize_keyboard=True)
 

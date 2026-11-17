@@ -23,6 +23,7 @@ from app.routers import (
     cars,
     commands,
     documents,
+    driver_documents,
     drivers,
     fines,
     maintenance,
@@ -115,6 +116,7 @@ app.include_router(outbox.router, tags=["outbox"])
 app.include_router(outbound.router, tags=["outbound"])
 app.include_router(announcements.router, tags=["announcements"])
 app.include_router(documents.router, tags=["documents"])
+app.include_router(driver_documents.router, tags=["driver-documents"])
 app.include_router(photo_inspections.router, tags=["photo-inspections"])
 app.include_router(media.router, tags=["media"])
 app.include_router(audit.router, tags=["audit"])

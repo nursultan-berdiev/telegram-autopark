@@ -7,6 +7,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 
 from app.keyboards.admin import admin_menu
+from app.keyboards.driver_menu import driver_menu
 from app.middlewares.role import Role
 
 router = Router(name="common")
@@ -19,5 +20,10 @@ async def cancel(message: Message, state: FSMContext, role: Role) -> None:
     if current is None:
         await message.answer("Нечего отменять.")
         return
-    markup = admin_menu() if role is Role.admin else None
+    markup = None
+    if role is Role.admin:
+        markup = admin_menu()
+    elif role is Role.driver:
+        # Иначе после отмены сценария документов у водителя осталась бы его клавиатура.
+        markup = driver_menu()
     await message.answer("Действие отменено.", reply_markup=markup)

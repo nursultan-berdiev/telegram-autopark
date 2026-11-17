@@ -32,6 +32,9 @@ from .drivers import (
     DriverRegister,
     DriverUpdate,
     PhotoScheduleUpdate,
+    DRIVER_DOC_KINDS,
+    DriverDocumentDTO,
+    DriverDocumentSubmit,
     AccessSectionDTO,
     AdminUserDTO,
     AdminUsersDTO,
@@ -101,7 +104,7 @@ from .telemetry import TelemetryBatchResult, TelemetryPoint
 __all__ = [
     "DTO", "Problem", "Role",
     "CarDTO", "CarCreate", "CarUpdate", "CarOverviewDTO", "CarStateDTO", "TrackerDTO", "TrackerUpsert",
-    "DriverDTO", "DriverOverviewDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister", "DriverUpdate", "PhotoScheduleUpdate",
+    "DriverDTO", "DriverOverviewDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister", "DriverUpdate", "PhotoScheduleUpdate", "DRIVER_DOC_KINDS", "DriverDocumentDTO", "DriverDocumentSubmit",
     "AccessSectionDTO", "AdminUserDTO", "AdminUsersDTO", "AdminUserSave",
     "MeDTO", "InvitationDTO", "InviteCheckDTO",
     "ScheduleDTO", "ScheduleStatusDTO", "ScheduleWithStatus", "ScheduleUpsert",

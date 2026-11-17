@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 from decimal import Decimal
 
 from pydantic import Field
@@ -164,3 +165,37 @@ class AdminUserSave(DTO):
     name: str | None = None
     permissions: list[str] = []
     active: bool = True
+
+
+# Фото документов водителя: по строке на сторону. Порядок — как бот их просит.
+DRIVER_DOC_KINDS = ("passport_front", "passport_back", "license_front", "license_back")
+DriverDocKind = Literal["passport_front", "passport_back", "license_front", "license_back"]
+
+
+class DriverDocumentSubmit(DTO):
+    """Фото документа от бота: водитель прислал снимок, бот передаёт file_id."""
+
+    kind: DriverDocKind
+    file_id: str = Field(min_length=1, max_length=256)
+    file_kind: Literal["photo", "document"] = "photo"
+
+
+class DriverDocumentDTO(DTO):
+    """Фото документа и что из него прочитал ИИ.
+
+    status: pending — распознаётся, done — прочитано, unreadable — ИИ не смог
+    прочитать документ, failed — сервис распознавания не ответил.
+    """
+
+    id: int
+    driver_id: int
+    kind: str
+    file_rev: str | None = None
+    status: str
+    recognized: dict | None = None
+    error: str | None = None
+    recognized_at: datetime | None = None
+    source: str  # bot | web
+    uploaded_by: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None

@@ -117,17 +117,24 @@ async def test_unexpected_error_500(monkeypatch):
 def _upload_bot(file_id: str = "NEWFID") -> MagicMock:
     bot = MagicMock()
     bot.send_photo = AsyncMock(
-        return_value=SimpleNamespace(message_id=77, photo=[SimpleNamespace(file_id="small"), SimpleNamespace(file_id=file_id)])
+        return_value=SimpleNamespace(
+            message_id=77, photo=[SimpleNamespace(file_id="small", file_size=10), SimpleNamespace(file_id=file_id, file_size=999)]
+        )
+    )
+    bot.send_document = AsyncMock(
+        return_value=SimpleNamespace(message_id=78, document=SimpleNamespace(file_id="DOCFID", file_name="osago.pdf", file_size=1234))
     )
     bot.delete_message = AsyncMock()
     return bot
 
 
-async def _upload(bot, data: bytes = JPEG, header="Bearer secret"):
+async def _upload(bot, data: bytes = JPEG, header="Bearer secret", as_=None, filename="car.jpg"):
     from aiohttp import FormData
 
     form = FormData()
-    form.add_field("file", data, filename="car.jpg", content_type="image/jpeg")
+    form.add_field("file", data, filename=filename, content_type="application/octet-stream")
+    if as_:
+        form.add_field("as", as_)
     async with TestClient(TestServer(build_media_app(bot))) as client:
         resp = await client.post("/upload", data=form, headers={"Authorization": header})
         body = await resp.json() if resp.status == 200 else None
@@ -140,7 +147,7 @@ async def test_upload_returns_largest_file_id_and_deletes_message(monkeypatch):
     monkeypatch.setattr(settings, "media_upload_chat_id", None)
     bot = _upload_bot()
     status, body = await _upload(bot)
-    assert (status, body) == (200, {"file_id": "NEWFID"})
+    assert (status, body["file_id"], body["file_kind"]) == (200, "NEWFID", "photo")
     chat, _photo = bot.send_photo.await_args.args
     assert chat == 555 and bot.send_photo.await_args.kwargs["disable_notification"] is True
     bot.delete_message.assert_awaited_once_with(555, 77)
@@ -169,4 +176,16 @@ async def test_upload_survives_failed_delete(monkeypatch):
     bot = _upload_bot()
     bot.delete_message = AsyncMock(side_effect=TelegramBadRequest(method=MagicMock(), message="message can't be deleted"))
     status, body = await _upload(bot)
-    assert (status, body) == (200, {"file_id": "NEWFID"})
+    assert (status, body["file_id"]) == (200, "NEWFID")
+
+
+async def test_upload_as_document_keeps_file(monkeypatch):
+    monkeypatch.setattr(settings, "core_api_token", "secret")
+    monkeypatch.setattr(settings, "admin_ids", [555])
+    monkeypatch.setattr(settings, "media_upload_chat_id", None)
+    bot = _upload_bot()
+    status, body = await _upload(bot, data=b"%PDF-1.7 osago", as_="document", filename="osago.pdf")
+    assert status == 200
+    assert body == {"file_id": "DOCFID", "file_kind": "document", "file_name": "osago.pdf", "file_size": 1234}
+    bot.send_photo.assert_not_awaited()
+    bot.delete_message.assert_awaited_once_with(555, 78)

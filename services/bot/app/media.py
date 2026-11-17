@@ -54,8 +54,10 @@ def _content_type(data: bytes) -> str:
     return "application/octet-stream"
 
 
-# Фото из веб-админки: тот же предел, что у sendPhoto в Telegram.
+# Пределы Telegram: sendPhoto — 10 МБ; документ больше 20 МБ бот потом не скачает
+# (getFile), и админка не смогла бы его открыть.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 _PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
@@ -103,11 +105,12 @@ async def _media(request: web.Request) -> web.Response:
 
 
 async def _upload(request: web.Request) -> web.Response:
-    """Фото из веб-админки → Telegram file_id, как у фото, присланного боту.
+    """Файл из веб-админки → Telegram file_id, как у файла, присланного боту.
 
-    Своего хранилища нет: все фото машин и селфи живут в Telegram. Получить
-    file_id можно только отправив файл, поэтому бот шлёт его без звука в
-    служебный чат и сразу удаляет сообщение — file_id остаётся рабочим.
+    Своего хранилища нет: фото машин, селфи и документы живут в Telegram.
+    Получить file_id можно только отправив файл, поэтому бот шлёт его без звука
+    в служебный чат и сразу удаляет сообщение — file_id остаётся рабочим.
+    as=photo (по умолчанию) — фотографией, as=document — файлом как есть.
     """
     _authorize(request)
     chat_id = settings.media_upload_chat_id or (settings.admin_ids[0] if settings.admin_ids else None)
@@ -117,34 +120,45 @@ async def _upload(request: web.Request) -> web.Response:
     field = form.get("file")
     if not isinstance(field, web.FileField):
         raise web.HTTPBadRequest(reason="нет файла")
+    as_document = form.get("as") == "document"
     data = field.file.read()
-    if _photo_type(data) not in _PHOTO_TYPES:
+    filename = field.filename or ("file" if as_document else "photo.jpg")
+    if as_document:
+        if not data or len(data) > MAX_DOCUMENT_BYTES:
+            raise web.HTTPRequestEntityTooLarge(max_size=MAX_DOCUMENT_BYTES, actual_size=len(data))
+    elif _photo_type(data) not in _PHOTO_TYPES:
         raise web.HTTPUnsupportedMediaType(reason="нужна картинка JPEG, PNG или WebP")
 
     bot = request.app[_BOT_KEY]
+    upload = BufferedInputFile(data, filename=filename)
     try:
-        message = await bot.send_photo(
-            chat_id,
-            BufferedInputFile(data, filename=field.filename or "photo.jpg"),
-            disable_notification=True,
-        )
+        if as_document:
+            message = await bot.send_document(chat_id, upload, disable_notification=True)
+        else:
+            message = await bot.send_photo(chat_id, upload, disable_notification=True)
     except (TelegramRetryAfter, TelegramNetworkError, TelegramServerError) as exc:
-        logger.warning("загрузка фото: временный сбой Telegram: %s", exc)
+        logger.warning("загрузка файла: временный сбой Telegram: %s", exc)
         raise web.HTTPBadGateway() from exc
     except TelegramAPIError as exc:
-        logger.warning("загрузка фото: Telegram отказал: %s", exc)
-        raise web.HTTPUnprocessableEntity(reason="Telegram не принял фото") from exc
+        logger.warning("загрузка файла: Telegram отказал: %s", exc)
+        raise web.HTTPUnprocessableEntity(reason="Telegram не принял файл") from exc
     try:
         await bot.delete_message(chat_id, message.message_id)
     except TelegramAPIError as exc:
         # file_id уже получен; неудалённое сообщение — мелочь, но пусть будет в логе.
-        logger.info("загрузка фото: не удалось удалить служебное сообщение: %s", exc)
-    return web.json_response({"file_id": message.photo[-1].file_id})
+        logger.info("загрузка файла: не удалось удалить служебное сообщение: %s", exc)
+    if as_document:
+        doc = message.document
+        return web.json_response(
+            {"file_id": doc.file_id, "file_kind": "document", "file_name": doc.file_name or filename, "file_size": doc.file_size}
+        )
+    photo = message.photo[-1]
+    return web.json_response({"file_id": photo.file_id, "file_kind": "photo", "file_name": filename, "file_size": photo.file_size})
 
 
 def build_media_app(bot: Bot) -> web.Application:
-    # Запас сверх 10 МБ — на обёртку multipart.
-    app = web.Application(client_max_size=MAX_UPLOAD_BYTES + 512 * 1024)
+    # Запас сверх 20 МБ — на обёртку multipart.
+    app = web.Application(client_max_size=MAX_DOCUMENT_BYTES + 512 * 1024)
     app[_BOT_KEY] = bot
     app.router.add_get("/media/{file_id}", _media)
     app.router.add_post("/upload", _upload)

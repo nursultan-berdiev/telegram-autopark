@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { fineTitle, payNow } from "../lib/fines";
@@ -16,6 +17,7 @@ import { INSPECTION_ANGLES } from "../lib/inspection";
 import { money, shortDate } from "../lib/carStatus";
 import type {
   CarOverview,
+  DriverDocument,
   DriverOverview,
   DriverWithStats,
   Fine,
@@ -107,6 +109,27 @@ function BotMessages({ tgUserId }: { tgUserId: number }) {
   );
 }
 
+// Пока ИИ читает фото документов — перечитываем список; когда дочитал, обновляем
+// анкету: пустые поля сервер заполнил распознанным. Не дольше ~3 минут.
+function useDocsPolling(list: DriverDocument[] | null, reloadDocs: () => void, reloadDriver: () => void) {
+  const pending = (list ?? []).some((d) => d.status === "pending");
+  const was = useRef(false);
+  const tries = useRef(0);
+  useEffect(() => {
+    if (pending && tries.current < 60) {
+      was.current = true;
+      tries.current += 1;
+      const t = setTimeout(reloadDocs, 3000);
+      return () => clearTimeout(t);
+    }
+    if (!pending) tries.current = 0;
+    if (!pending && was.current) {
+      was.current = false;
+      reloadDriver();
+    }
+  }, [pending, list, reloadDocs, reloadDriver]);
+}
+
 export default function DriverDetail() {
   const { id } = useParams();
   const detail = useApi<DriverWithStats>(`/drivers/${id}`);
@@ -125,6 +148,8 @@ export default function DriverDetail() {
     detail.reload();
     overview.reload();
   };
+  const docs = useApi<DriverDocument[]>(`/drivers/${id}/documents`);
+  useDocsPolling(docs.data, docs.reload, detail.reload);
 
   return (
     <>
@@ -160,8 +185,8 @@ export default function DriverDetail() {
                 {detail.data && (
                   <>
                     <Identity drv={drv} driver={detail.data.driver} onSaved={reload} />
-                    <Passport driver={detail.data.driver} onSaved={reload} />
-                    <License driver={detail.data.driver} onSaved={reload} />
+                    <Passport driver={detail.data.driver} docs={docs.data ?? []} onSaved={reload} onDocsChanged={docs.reload} />
+                    <License driver={detail.data.driver} docs={docs.data ?? []} onSaved={reload} onDocsChanged={docs.reload} />
                   </>
                 )}
                 <Card title="Машина" actions={<LockNote reason="Машина закрепляется приглашением и освобождается увольнением. Пересадка на другую машину — отдельный сценарий (блокировки), пока через увольнение и новое приглашение." />}>

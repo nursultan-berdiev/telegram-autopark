@@ -173,6 +173,22 @@ async def require_admin_actor(
     return (await _actor_access(request, authorization, actor, autopark_admin, session)).tg_user_id
 
 
+async def require_access(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    actor: int | None = Depends(tg_user_id),
+    autopark_admin: str | None = Cookie(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> Access:
+    """Пользователь админки; раздел проверяет сам роутер через need() — когда
+    раздел зависит от записи (документ машины — «Машины», общий — «Настройки»)."""
+    return await _actor_access(request, authorization, actor, autopark_admin, session)
+
+
+def need(access: Access, section: str) -> None:
+    _need(access, section)
+
+
 def require_perm(section: str):
     """Правка в разделе `section`: пользователь админки с этим правом."""
     if section not in SECTIONS:

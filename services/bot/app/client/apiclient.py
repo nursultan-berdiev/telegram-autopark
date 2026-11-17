@@ -177,6 +177,19 @@ class ApiClient:
             "POST", f"/drivers/{driver_id}/fire", tg_id=tg_id
         )
 
+    async def add_my_document(
+        self, tg_id: int, kind: str, file_id: str, file_kind: str = "photo"
+    ) -> dict:
+        return await self._actor_request(
+            "POST",
+            "/drivers/me/documents",
+            json={"kind": kind, "file_id": file_id, "file_kind": file_kind},
+            tg_id=tg_id,
+        )
+
+    async def my_documents(self, tg_id: int) -> list[dict]:
+        return await self._actor_request("GET", "/drivers/me/documents", tg_id=tg_id)
+
     # --- Приглашения ---------------------------------------------------------
     async def create_invitation(self, car_id: int, *, tg_id: int) -> dict:
         # В теле поле называется по-доменному (кто выдал приглашение), но для

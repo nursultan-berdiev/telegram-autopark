@@ -904,3 +904,32 @@ class PhotoInspection(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class DriverDocument(Base):
+    """Фото документа водителя (сторона паспорта или прав) и что из него прочитал ИИ.
+
+    По строке на сторону: новое фото заменяет старое. Файл — Telegram file_id,
+    как селфи. Распознанное хранится отдельно от полей водителя: ИИ заполняет
+    только пустые поля, расхождения админ видит и решает сам.
+    """
+
+    __tablename__ = "driver_documents"
+    __table_args__ = (UniqueConstraint("driver_id", "kind", name="uq_driver_document_kind"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    driver_id: Mapped[int] = mapped_column(ForeignKey("drivers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))  # contracts.DRIVER_DOC_KINDS
+    file_id: Mapped[str] = mapped_column(String(256))
+    file_kind: Mapped[str] = mapped_column(String(16), default="photo", server_default="photo")
+    # pending | done | unreadable | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    recognized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recognized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source: Mapped[str] = mapped_column(String(8))  # bot | web
+    uploaded_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

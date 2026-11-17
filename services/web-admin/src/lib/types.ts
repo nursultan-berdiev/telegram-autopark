@@ -526,3 +526,19 @@ export interface Rule {
   enabled: boolean;
   severity: string;
 }
+
+// Соответствует DriverDocumentDTO: фото стороны паспорта/прав и что прочитал ИИ.
+export interface DriverDocument {
+  id: number;
+  driver_id: number;
+  kind: string;
+  file_rev: string | null;
+  status: "pending" | "done" | "unreadable" | "failed" | string;
+  recognized: Record<string, unknown> | null;
+  error: string | null;
+  recognized_at: string | null;
+  source: string;
+  uploaded_by: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+}

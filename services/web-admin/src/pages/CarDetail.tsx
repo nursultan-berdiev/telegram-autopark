@@ -251,10 +251,11 @@ export default function CarDetail() {
                     }}
                   />
                 )}
-                <Card title="Документы машины">
-                  <DocumentList path={`/cars/${id}/documents`} />
-                  <p className="muted hint">Загрузка — через бота. Общие документы парка — в «Настройках».</p>
-                </Card>
+                <DocumentList
+                  carId={c.id}
+                  title="Документы машины"
+                  hint={<p className="muted hint">Водитель машины видит их в боте. Общие документы парка — в «Настройках».</p>}
+                />
               </div>
             </div>
 
