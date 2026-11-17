@@ -12,6 +12,8 @@ import Settings from "./pages/Settings";
 import InspectionAlbum from "./pages/InspectionAlbum";
 import Assistant from "./pages/Assistant";
 import Fines from "./pages/Fines";
+import Payments from "./pages/Payments";
+import PaymentDetail from "./pages/PaymentDetail";
 import FineDetail from "./pages/FineDetail";
 import Reports from "./pages/Reports";
 import Journals from "./pages/Journals";
@@ -28,6 +30,8 @@ function Gate() {
         <Route path="cars/:id" element={<CarDetail />} />
         <Route path="drivers" element={<Drivers />} />
         <Route path="drivers/:id" element={<DriverDetail />} />
+        <Route path="payments" element={<Payments />} />
+        <Route path="payments/:id" element={<PaymentDetail />} />
         <Route path="fines" element={<Fines />} />
         <Route path="fines/:id" element={<FineDetail />} />
         <Route path="announcements" element={<Announcements />} />

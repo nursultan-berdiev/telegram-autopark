@@ -1,6 +1,11 @@
 import { Link, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { fineTitle, payNow } from "../lib/fines";
+import { RecalcPanel } from "../components/Recalc";
+import { EditTools, Field, InlineError, Locked, useInline } from "../components/Inline";
+import { useCan } from "../lib/auth";
+import { ToneChip } from "../components/listing";
+import { PaymentSum, paymentState } from "./Payments";
 import { api } from "../lib/api";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import { CarPhoto, DriverSelfie, ToneLine } from "../components/CarPhoto";
@@ -11,6 +16,7 @@ import { INSPECTION_ANGLES } from "../lib/inspection";
 import { inspectionDue, lastInspection, lastPayment, money, paymentDue, shortDate } from "../lib/carStatus";
 import type {
   CarOverview,
+  Driver,
   DriverOverview,
   DriverWithStats,
   Fine,
@@ -48,25 +54,31 @@ function FinesList({ driverId }: { driverId: number }) {
 
 function PaymentsList({ driverId }: { driverId: number }) {
   const rows = useApi<Payment[]>(`/drivers/${driverId}/payments`);
+  const pending = (rows.data ?? []).filter((p) => p.needs_recalc).length;
   return (
-    <Async loading={rows.loading} error={rows.error} data={rows.data} empty="Оплат не было">
-      {(list) => (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Когда оплачено</th><th>Сумма</th><th>Чек принят</th></tr></thead>
-            <tbody>
-              {list.map((p) => (
-                <tr key={p.id}>
-                  <td>{fmtDate(p.paid_at ?? p.created_at)}</td>
-                  <td>{money(p.amount)}</td>
-                  <td className="muted">{fmtDate(p.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Async>
+    <>
+      <RecalcPanel driverId={driverId} pending={pending} onDone={rows.reload} />
+      <Async loading={rows.loading} error={rows.error} data={rows.data} empty="Оплат не было">
+        {(list) => (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Когда оплачено</th><th>Сумма</th><th>Статус</th><th>Чек принят</th><th></th></tr></thead>
+              <tbody>
+                {list.map((p) => (
+                  <tr key={p.id}>
+                    <td>{fmtDate(p.paid_at ?? p.created_at)}</td>
+                    <td><PaymentSum p={p} /></td>
+                    <td><ToneChip label={paymentState(p)} /></td>
+                    <td className="muted">{fmtDate(p.created_at)}</td>
+                    <td><Link to={`/payments/${p.id}`}>Сверить с чеком</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Async>
+    </>
   );
 }
 
@@ -96,6 +108,54 @@ function BotMessages({ tgUserId }: { tgUserId: number }) {
   );
 }
 
+// Карточка с фото: ФИО, телефон и ИНН правятся прямо в ней.
+function DriverIdentity({ drv, driver, onSaved }: { drv: DriverOverview; driver: Driver | null; onSaved: () => void }) {
+  const can = useCan("drivers");
+  const ed = useInline({ full_name: drv.full_name, phone: driver?.phone ?? "", inn: driver?.inn ?? "" }, async (changed) => {
+    await api.patch(`/drivers/${drv.id}`, changed);
+    onSaved();
+  });
+  return (
+    <Card title="Личные данные" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить данные водителя" />}>
+      <div className="driver-id">
+        <div className="driver-selfie">
+          <DriverSelfie id={drv.id} name={drv.full_name} hasSelfie={drv.has_selfie} />
+        </div>
+        <dl className="facts-list">
+          {ed.editing && (
+            <>
+              <dt>ФИО</dt>
+              <dd>
+                <Field ed={ed} name="full_name" view={drv.full_name} placeholder="ФИО" autoFocus />
+              </dd>
+            </>
+          )}
+          <dt>Телефон</dt>
+          <dd>
+            <Field ed={ed} name="phone" placeholder="Телефон" view={drv.phone ? <a href={`tel:${drv.phone}`}>{drv.phone}</a> : "—"} />
+          </dd>
+          <dt>ИНН</dt>
+          <dd>
+            <Field ed={ed} name="inn" placeholder="ИНН" view={driver?.inn || "—"} />
+          </dd>
+          <dt>Telegram ID</dt>
+          <dd>
+            <Locked ed={ed} reason="Это личность водителя в боте — не меняется">
+              {driver?.tg_user_id ?? "—"}
+            </Locked>
+          </dd>
+          <dt>В парке</dt>
+          <dd>
+            с {fmtDate(drv.hired_at)}
+            {drv.fired_at && <div className="tone-muted line-sub">уволен {fmtDate(drv.fired_at)}</div>}
+          </dd>
+        </dl>
+      </div>
+      <InlineError ed={ed} />
+    </Card>
+  );
+}
+
 export default function DriverDetail() {
   const { id } = useParams();
   const detail = useApi<DriverWithStats>(`/drivers/${id}`);
@@ -114,6 +174,7 @@ export default function DriverDetail() {
     detail.reload();
     overview.reload();
   };
+  const canPayments = useCan("payments");
 
   return (
     <>
@@ -133,7 +194,7 @@ export default function DriverDetail() {
               {drv.unpaid_fines > 0 && <span className="chip bad">Штрафы: {drv.unpaid_fines}</span>}
               {drv.active && (
                 <div className="actions-row">
-                  <ActionButton
+                  <ActionButton perm="drivers"
                     label="Уволить водителя"
                     confirm="Уволить водителя? Он открепится от машины."
                     danger
@@ -146,26 +207,7 @@ export default function DriverDetail() {
 
             <div className="car-layout">
               <div className="car-col">
-                <Card>
-                  <div className="driver-id">
-                    <div className="driver-selfie">
-                      <DriverSelfie id={drv.id} name={drv.full_name} hasSelfie={drv.has_selfie} />
-                    </div>
-                    <dl className="facts-list">
-                      <dt>Телефон</dt>
-                      <dd>{drv.phone ? <a href={`tel:${drv.phone}`}>{drv.phone}</a> : "—"}</dd>
-                      <dt>ИНН</dt>
-                      <dd>{detail.data?.driver.inn || "—"}</dd>
-                      <dt>Telegram ID</dt>
-                      <dd>{detail.data?.driver.tg_user_id ?? "—"}</dd>
-                      <dt>В парке</dt>
-                      <dd>
-                        с {fmtDate(drv.hired_at)}
-                        {drv.fired_at && <div className="tone-muted line-sub">уволен {fmtDate(drv.fired_at)}</div>}
-                      </dd>
-                    </dl>
-                  </div>
-                </Card>
+                <DriverIdentity drv={drv} driver={detail.data?.driver ?? null} onSaved={reload} />
                 <Card title="Машина">
                   {drv.car_id ? (
                     <Link to={`/cars/${drv.car_id}`} className="driver-car">
@@ -260,7 +302,7 @@ export default function DriverDetail() {
               <Collapsible title={`История оплат · ${drv.payments_count}`}>
                 <PaymentsList driverId={drv.id} />
               </Collapsible>
-              {drv.active && (
+              {drv.active && canPayments && (
                 <Collapsible title="Изменить график платежей">
                   <Async loading={schedule.loading} error={schedule.error} data={schedule.data}>
                     {(s) => (

@@ -1,28 +1,36 @@
 """Роутер payments: приём чеков, распознавание ИИ, применение к графику (см. plan/03)."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_core
+from app.auth import require_core, require_perm
 from app.clients import ai_gateway
 from app.clients.ai_gateway import RecognizedReceipt
-from app.db.models import Payment
+from app.db.models import Car, Driver, Payment, PaymentSchedule
 from app.db.session import get_session
 from app.domain import cars as cars_service
 from app.domain import drivers as drivers_service
+from app.domain import payment_edits
 from app.domain import payments as pay
 from app.domain import schedules as sched
+from app.domain.timeutil import aware_utc
 from app.errors import Conflict, DomainError, NotFound
 from app.storage import media_type_for
 from contracts import (
     CarPaymentDTO,
+    PaymentAdminDTO,
     PaymentCreate,
     PaymentDTO,
     PaymentResult,
+    PaymentUpdate,
+    RecalcResultDTO,
     RecognizedReceiptDTO,
+    ScheduleStatusDTO,
 )
 
 router = APIRouter()
@@ -48,6 +56,10 @@ def _payment_fields(payment: Payment) -> dict[str, object]:
         "receipt_kind": payment.receipt_kind,
         "status": payment.status.value,
         "created_at": _utc(payment.created_at),
+        "original_amount": payment.original_amount,
+        "needs_recalc": payment.applied_amount is not None,
+        "edited_at": _utc(payment.edited_at),
+        "edited_by": payment.edited_by,
     }
 
 
@@ -168,3 +180,135 @@ async def list_car_payments(
         raise NotFound(f"машина {car_id} не найдена")
     rows = await pay.list_payments_by_car(session, car_id, limit=limit)
     return [_car_payment_dto(payment, name) for payment, name in rows]
+
+
+# --- раздел «Оплаты»: список, сверка с чеком, правка, «Пересчитать» ----------
+
+
+def _recognized(payment: Payment) -> dict[str, object]:
+    """Что распознал ИИ по чеку — для сверки с записанной суммой."""
+    try:
+        data = json.loads(payment.recognized_data) if payment.recognized_data else {}
+    except ValueError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    paid_at = None
+    if data.get("paid_at"):
+        try:
+            paid_at = _utc(datetime.fromisoformat(str(data["paid_at"]).replace("Z", "+00:00")))
+        except ValueError:
+            paid_at = None
+    amount = data.get("amount")
+    return {
+        "recognized_amount": str(amount) if amount not in (None, "") else None,
+        "recognized_paid_at": paid_at,
+        "recognized_note": data.get("note") or None,
+    }
+
+
+def _admin_dto(payment: Payment, name: str | None, plate: str | None, epoch: datetime | None) -> PaymentAdminDTO:
+    in_schedule = None if epoch is None else aware_utc(payment.created_at) >= epoch
+    return PaymentAdminDTO(
+        **_payment_fields(payment), **_recognized(payment),
+        driver_name=name, car_plate=plate, in_current_schedule=in_schedule,
+    )
+
+
+async def _epochs(session: AsyncSession, driver_ids: set[int]) -> dict[int, datetime]:
+    rows = await session.scalars(select(PaymentSchedule).where(PaymentSchedule.driver_id.in_(driver_ids)))
+    return {r.driver_id: aware_utc(r.epoch_at or r.created_at) for r in rows}
+
+
+@router.get("/payments", response_model=list[PaymentAdminDTO])
+async def list_payments(
+    driver_id: int | None = None,
+    car_id: int | None = None,
+    pending: bool = False,
+    limit: int = Query(default=300, ge=1, le=1000),
+    session: AsyncSession = Depends(get_session),
+    _: str = Depends(require_core),
+) -> list[PaymentAdminDTO]:
+    """Все оплаты парка, свежие первыми. pending=true — правки, ждущие «Пересчитать»."""
+    stmt = (
+        select(Payment, Driver.full_name, Car.plate)
+        .join(Driver, Driver.id == Payment.driver_id)
+        .outerjoin(Car, Car.id == Payment.car_id)
+        .order_by(Payment.created_at.desc(), Payment.id.desc())
+        .limit(limit)
+    )
+    if driver_id is not None:
+        stmt = stmt.where(Payment.driver_id == driver_id)
+    if car_id is not None:
+        stmt = stmt.where(Payment.car_id == car_id)
+    if pending:
+        stmt = stmt.where(Payment.applied_amount.is_not(None))
+    rows = (await session.execute(stmt)).all()
+    epochs = await _epochs(session, {p.driver_id for p, _, _ in rows})
+    return [_admin_dto(p, name, plate, epochs.get(p.driver_id)) for p, name, plate in rows]
+
+
+async def _one(session: AsyncSession, payment_id: int) -> PaymentAdminDTO:
+    row = (
+        await session.execute(
+            select(Payment, Driver.full_name, Car.plate)
+            .join(Driver, Driver.id == Payment.driver_id)
+            .outerjoin(Car, Car.id == Payment.car_id)
+            .where(Payment.id == payment_id)
+        )
+    ).first()
+    if row is None:
+        raise NotFound("оплата не найдена")
+    payment, name, plate = row
+    epochs = await _epochs(session, {payment.driver_id})
+    return _admin_dto(payment, name, plate, epochs.get(payment.driver_id))
+
+
+@router.get("/payments/{payment_id}", response_model=PaymentAdminDTO)
+async def get_payment(
+    payment_id: int,
+    session: AsyncSession = Depends(get_session),
+    _: str = Depends(require_core),
+) -> PaymentAdminDTO:
+    return await _one(session, payment_id)
+
+
+@router.patch("/payments/{payment_id}", response_model=PaymentAdminDTO)
+async def update_payment(
+    payment_id: int,
+    payload: PaymentUpdate,
+    session: AsyncSession = Depends(get_session),
+    actor: int = Depends(require_perm("payments")),
+) -> PaymentAdminDTO:
+    """Исправить сумму или дату оплаты. График не трогаем — для этого «Пересчитать»."""
+    await payment_edits.edit_payment(
+        session, payment_id, fields=payload.model_dump(exclude_unset=True), actor=actor
+    )
+    return await _one(session, payment_id)
+
+
+def _status(st: sched.ScheduleStatus | None, schedule: PaymentSchedule | None) -> ScheduleStatusDTO | None:
+    if st is None or schedule is None:
+        return None
+    return ScheduleStatusDTO(
+        next_due_date=st.next_due_date, amount=st.amount, paid_in_period=st.paid_in_period,
+        remaining_current=st.remaining_current, overdue_periods=st.overdue_periods,
+        overdue_days=st.overdue_days, debt_now=st.debt_now, is_overdue=st.is_overdue,
+        summary=sched.due_summary(st), period_label=sched.period_label(schedule.period, schedule.interval_days),
+    )
+
+
+@router.post("/drivers/{driver_id}/recalculate", response_model=RecalcResultDTO)
+async def recalculate_driver(
+    driver_id: int,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("payments")),
+) -> RecalcResultDTO:
+    """«Пересчитать»: применить правки оплат к графику, заново посчитать
+    просрочку и решить блокировку двигателя за неоплату."""
+    result = await payment_edits.recalculate(session, driver_id)
+    schedule = await sched.get_schedule(session, driver_id)
+    return RecalcResultDTO(
+        applied=result.applied, outside=result.outside, delta=result.delta,
+        before=_status(result.before, schedule), after=_status(result.after, schedule),
+        engine=result.engine, engine_text=result.engine_text,
+    )

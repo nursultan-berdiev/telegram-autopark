@@ -53,6 +53,13 @@ class CarCreate(DTO):
     photo_path: str | None = None
 
 
+class CarUpdate(DTO):
+    """Правка машины: передаются только изменённые поля."""
+
+    plate: str | None = None
+    model: str | None = None
+
+
 class CarStateDTO(DTO):
     """Снимок «где машина сейчас».
 

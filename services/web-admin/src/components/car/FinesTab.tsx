@@ -24,10 +24,11 @@ export default function FinesTab({ carId }: { carId: string }) {
                   <td>{f.paid_at ? fmtDate(f.paid_at) : "нет"}</td>
                   <td className="row-actions">
                     {!f.paid_at && (
-                      <ActionButton label="Оплачен" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={fines.reload} />
+                      <ActionButton perm="fines" icon="paid" label="Отметить оплаченным" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={fines.reload} />
                     )}
-                    <ActionButton
-                      label="Удалить"
+                    <ActionButton perm="fines"
+                      icon="trash"
+                      label="Удалить штраф"
                       confirm="Удалить штраф?"
                       danger
                       onAction={() => api.del(`/fines/${f.id}`)}

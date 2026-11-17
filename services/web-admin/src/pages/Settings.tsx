@@ -1,20 +1,25 @@
 import { useSearchParams } from "react-router-dom";
 import Periodic from "./Periodic";
 import Documents from "./Documents";
+import Access from "./Access";
+import { useAuth } from "../lib/auth";
 import { pickTab, withTab } from "../lib/tabs";
 
 // То, что не относится к конкретной машине: автоматизации по всему парку и
 // общие документы. Вкладка — из URL (?tab=), как в журналах: старые адреса
 // /periodic и /documents перенаправляют сюда на нужную вкладку.
-const TABS = [
+const ALL_TABS = [
   { key: "automations", label: "Автоматизации" },
   { key: "documents", label: "Общие документы" },
+  { key: "access", label: "Доступ" },
 ] as const;
-const KEYS = TABS.map((t) => t.key);
 
 export default function Settings() {
+  const { me } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tab = pickTab(params.get("tab"), KEYS, "automations");
+  // «Доступ» видит только владелец: остальным он не нужен и сервер их не пустит.
+  const TABS = ALL_TABS.filter((t) => t.key !== "access" || me?.is_owner);
+  const tab = pickTab(params.get("tab"), TABS.map((t) => t.key), "automations");
 
   return (
     <>
@@ -36,7 +41,7 @@ export default function Settings() {
         ))}
       </div>
       <div role="tabpanel" id="settings-tabpanel" aria-labelledby={`settings-tab-${tab}`}>
-        {tab === "automations" ? <Periodic /> : <Documents />}
+        {tab === "automations" ? <Periodic /> : tab === "documents" ? <Documents /> : <Access />}
       </div>
     </>
   );

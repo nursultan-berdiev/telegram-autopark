@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.config import settings
+from app.domain.access import get_access
 from app.domain.admin_auth import SESSION_TTL
 
 COOKIE_NAME = "autopark_admin"
@@ -35,17 +38,18 @@ def read(cookie: str | None) -> int | None:
     return int(tg) if isinstance(tg, int) else None
 
 
-def admin_from_cookie(cookie: str | None) -> int | None:
-    """Telegram-id действующего админа из куки, иначе None.
+async def admin_from_cookie(cookie: str | None, session: AsyncSession) -> int | None:
+    """Telegram-id пользователя админки из куки, иначе None.
 
     Единая точка проверки веб-сессии (нужна и `require_admin_actor`, и
-    `current_admin`): учитывает флаг включённости админки и членство в ADMIN_IDS,
-    чтобы выключение админки или отзыв админа сразу закрывали доступ, хотя подпись
-    куки осталась бы валидной (сессия stateless).
+    `current_admin`): учитывает флаг включённости админки и сам доступ (владелец
+    из ADMIN_IDS или активная запись admin_users), чтобы выключение админки или
+    отзыв доступа сразу закрывали вход, хотя подпись куки осталась бы валидной
+    (сессия stateless).
     """
     if not settings.admin_web_enabled:
         return None
     tg = read(cookie)
-    if tg is None or not settings.is_admin(tg):
+    if tg is None or await get_access(session, tg) is None:
         return None
     return tg

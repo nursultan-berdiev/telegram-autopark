@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { api } from "../lib/api";
-import { useAuth } from "../lib/auth";
+import { useAuth, useCan } from "../lib/auth";
 import SearchBox from "./SearchBox";
 import Bell from "./Bell";
 import ThemeMenu from "./ThemeMenu";
@@ -12,6 +12,7 @@ const NAV = [
   { to: "/", label: "Дашборд", end: true, icon: "◱" },
   { to: "/cars", label: "Машины", icon: "▦" },
   { to: "/drivers", label: "Водители", icon: "◍" },
+  { to: "/payments", label: "Оплаты", icon: "◈" },
   { to: "/fines", label: "Штрафы", icon: "◇" },
   { to: "/announcements", label: "Объявления", icon: "◎" },
   { to: "/reports", label: "Отчёты", icon: "▤" },
@@ -54,6 +55,8 @@ function MapLink({ onNavigate }: { onNavigate?: () => void }) {
 export default function Layout() {
   const { me, logout } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
+  // В Traccar можно и слать команды трекеру — поэтому карта отдельным правом.
+  const canMap = useCan("map");
   const closeNav = () => setNavOpen(false);
 
   return (
@@ -82,13 +85,17 @@ export default function Layout() {
               {n.label}
             </NavLink>
           ))}
-          <div className="sep" />
-          <MapLink onNavigate={closeNav} />
+          {canMap && (
+            <>
+              <div className="sep" />
+              <MapLink onNavigate={closeNav} />
+            </>
+          )}
         </nav>
         <div className="side-foot">
           <div className="av">А</div>
           <div className="who-wrap">
-            <div className="who">Администратор</div>
+            <div className="who">{me?.name ?? (me?.is_owner ? "Владелец" : "Администратор")}</div>
             <div className="role">tg {me?.tg_user_id}</div>
           </div>
           <button className="link foot-logout" onClick={logout}>

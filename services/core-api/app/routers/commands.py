@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Car, Command
 from app.db.session import get_session
 from app.domain import commands as commands_domain
@@ -36,7 +36,7 @@ async def create_command(
     car_id: int,
     payload: CommandRequest,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("engine")),
 ) -> CommandResult:
     car = await session.get(Car, car_id)
     if car is None:
@@ -66,7 +66,7 @@ async def cancel_command(
     car_id: int,
     command_id: int,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("engine")),
 ) -> CommandResult:
     """Снять взведённую блокировку, пока она не сработала (только админ)."""
     command, ok, reason = await commands_domain.cancel_armed(

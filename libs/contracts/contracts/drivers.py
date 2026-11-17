@@ -72,9 +72,20 @@ class DriverRegister(DTO):
     selfie_path: str | None = None
 
 
+class DriverUpdate(DTO):
+    """Правка данных водителя: передаются только изменённые поля."""
+
+    full_name: str | None = None
+    phone: str | None = None
+    inn: str | None = None
+
+
 class MeDTO(DTO):
     role: str
     driver: DriverDTO | None = None
+    # Только для admin: разделы, где можно править, и владелец ли это.
+    permissions: list[str] = []
+    is_owner: bool = False
 
 
 class InvitationDTO(DTO):
@@ -89,3 +100,33 @@ class InviteCheckDTO(DTO):
     problem: str | None = None
     car_id: int | None = None
     car_plate: str | None = None
+
+
+class AccessSectionDTO(DTO):
+    key: str
+    label: str
+    hint: str
+
+
+class AdminUserDTO(DTO):
+    """Пользователь админки. Владельцы (ADMIN_IDS) — is_owner, их права не меняются."""
+
+    tg_user_id: int
+    name: str | None = None
+    is_owner: bool = False
+    active: bool = True
+    permissions: list[str] = []
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class AdminUsersDTO(DTO):
+    sections: list[AccessSectionDTO]
+    users: list[AdminUserDTO]
+
+
+class AdminUserSave(DTO):
+    tg_user_id: int
+    name: str | None = None
+    permissions: list[str] = []
+    active: bool = True

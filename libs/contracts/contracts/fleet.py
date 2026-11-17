@@ -78,6 +78,24 @@ class FineCreate(DTO):
     note: str | None = None
 
 
+class FineUpdate(DTO):
+    """Правка штрафа: передаются только изменённые поля.
+
+    У штрафов из tolom.kg/carcheck правятся только водитель и примечание —
+    остальное ведёт сервис и перезапишет при следующей проверке.
+    """
+
+    driver_id: int | None = None
+    note: str | None = None
+    amount: Decimal | None = None
+    amount_to_pay: Decimal | None = None
+    issued_at: datetime | None = None
+    article: str | None = Field(default=None, max_length=64)
+    violation_title: str | None = None
+    place: str | None = None
+    external_ref: str | None = Field(default=None, max_length=64)
+
+
 class FineImportItem(DTO):
     """Штраф, найденный внешним источником: машина ищется по госномеру."""
 

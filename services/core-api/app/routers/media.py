@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_core
 from app.clients.bot_media import BotMediaError, fetch_media
-from app.db.models import Car, Document, Driver, PhotoInspection
+from app.db.models import Car, Document, Driver, Payment, PhotoInspection
 from app.db.session import get_session
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,9 @@ async def _resolve_file_id(
         return await session.scalar(select(Driver.selfie_file_id).where(Driver.id == ref_id))
     if kind == "document":
         return await session.scalar(select(Document.file_id).where(Document.id == ref_id))
+    if kind == "payment-receipt":
+        # Чек оплаты — для сверки суммы в разделе «Оплаты».
+        return await session.scalar(select(Payment.receipt_file_id).where(Payment.id == ref_id))
     if kind == "inspection":
         column = _INSPECTION_ANGLES.get(angle or "")
         if column is None:

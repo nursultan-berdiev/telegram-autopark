@@ -5,20 +5,22 @@ import { Async } from "../components/ui";
 import CarCard from "../components/CarCard";
 import AddCarForm from "../components/AddCarForm";
 import type { CarOverview } from "../lib/types";
+import { useCan } from "../lib/auth";
 
 export default function Cars() {
   const overview = useApi<CarOverview[]>("/cars/overview");
   // ?add=1 — пришли с кнопки «Добавить машину» на дашборде: форма сразу открыта.
   const [params] = useSearchParams();
   const [adding, setAdding] = useState(params.get("add") === "1");
+  const canCars = useCan("cars");
 
   return (
     <>
       <div className="cars-head">
         <h1>Машины</h1>
-        <button onClick={() => setAdding((a) => !a)}>{adding ? "Скрыть" : "+ Добавить машину"}</button>
+        {canCars && <button onClick={() => setAdding((a) => !a)}>{adding ? "Скрыть" : "+ Добавить машину"}</button>}
       </div>
-      {adding && (
+      {adding && canCars && (
         <AddCarForm
           onAdded={() => {
             setAdding(false);

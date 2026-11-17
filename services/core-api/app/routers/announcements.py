@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Announcement
 from app.db.session import get_session
 from app.domain import announcements as announcements_service
@@ -41,7 +41,7 @@ def _dto(announcement: Announcement) -> AnnouncementDTO:
 async def publish(
     payload: AnnouncementCreate,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("announcements")),
 ) -> AnnouncementDTO:
     announcement = await announcements_service.publish(
         session, text=payload.text, created_by=actor
@@ -75,7 +75,7 @@ async def get_announcement(
 async def delete_announcement(
     announcement_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("announcements")),
 ) -> Response:
     if not await announcements_service.delete_announcement(session, announcement_id):
         raise NotFound(f"объявление {announcement_id} не найдено")

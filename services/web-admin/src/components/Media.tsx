@@ -11,7 +11,7 @@ export function MediaImage({
   className,
   fallback,
 }: {
-  kind: "car-photo" | "driver-selfie" | "document" | "inspection";
+  kind: "car-photo" | "driver-selfie" | "document" | "inspection" | "payment-receipt";
   refId: number | string;
   angle?: string;
   alt: string;

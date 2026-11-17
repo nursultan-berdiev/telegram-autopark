@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { Async, Card } from "../components/ui";
 import DriverCard from "../components/DriverCard";
 import type { Car, DriverOverview, Invitation } from "../lib/types";
+import { useCan } from "../lib/auth";
 
 function InviteDriver() {
   const freeCars = useApi<Car[]>("/cars?free=true");
@@ -59,6 +60,7 @@ export default function Drivers() {
   // ?invite=1 — пришли с кнопки «Добавить водителя» на дашборде: форма сразу открыта.
   const [params] = useSearchParams();
   const [inviting, setInviting] = useState(params.get("invite") === "1");
+  const canDrivers = useCan("drivers");
   const list = useApi<DriverOverview[]>(`/drivers/overview?active=${active}`);
 
   return (
@@ -74,12 +76,14 @@ export default function Drivers() {
               Уволенные
             </button>
           </div>
-          <button type="button" onClick={() => setInviting((v) => !v)}>
-            {inviting ? "Скрыть" : "+ Пригласить водителя"}
-          </button>
+          {canDrivers && (
+            <button type="button" onClick={() => setInviting((v) => !v)}>
+              {inviting ? "Скрыть" : "+ Пригласить водителя"}
+            </button>
+          )}
         </div>
       </div>
-      {inviting && <InviteDriver />}
+      {inviting && canDrivers && <InviteDriver />}
       <Async loading={list.loading} error={list.error} data={list.data} empty={active ? "Работающих водителей нет" : "Уволенных нет"}>
         {(rows) => (
           <div className="car-grid">

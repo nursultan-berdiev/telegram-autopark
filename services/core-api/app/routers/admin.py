@@ -15,13 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_admin_bot
 from app.config import settings
+from app.domain.access import get_access
 from app.db.session import get_session
 from app.domain import admin_auth
 from app.domain import periodic as periodic_service
 from app.errors import DomainError, NotFound, Validation
 from app.tasks.catalog import KNOWN_TASKS
 from app.web import session as web_session
-from app.web.deps import current_admin
+from app.web.deps import current_admin, current_settings_admin
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "web" / "templates"))
@@ -59,7 +60,7 @@ async def login(
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     tg_user_id = await admin_auth.redeem_token(session, token) if token else None
-    if tg_user_id is None or not settings.is_admin(tg_user_id):
+    if tg_user_id is None or await get_access(session, tg_user_id) is None:
         return templates.TemplateResponse(
             request, "login_failed.html", {"ttl": admin_auth.TOKEN_TTL}, status_code=403
         )
@@ -138,7 +139,7 @@ async def create_schedule(
     interval_seconds: str = Form(""),
     crontab: str = Form(""),
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(current_admin),
+    _: int = Depends(current_settings_admin),
 ) -> Response:
     try:
         interval, cron = _period(interval_seconds, crontab)
@@ -155,7 +156,7 @@ async def create_schedule(
 async def toggle_schedule(
     task_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(current_admin),
+    _: int = Depends(current_settings_admin),
 ) -> Response:
     row = await periodic_service.get_task(session, task_id)
     if row is None:
@@ -170,7 +171,7 @@ async def edit_period(
     interval_seconds: str = Form(""),
     crontab: str = Form(""),
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(current_admin),
+    _: int = Depends(current_settings_admin),
 ) -> Response:
     try:
         interval, cron = _period(interval_seconds, crontab)
@@ -188,7 +189,7 @@ async def edit_period(
 async def delete_schedule(
     task_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(current_admin),
+    _: int = Depends(current_settings_admin),
 ) -> Response:
     if not await periodic_service.delete_task(session, task_id):
         raise NotFound(f"расписание {task_id} не найдено")
@@ -199,7 +200,7 @@ async def delete_schedule(
 async def run_now(
     task_id: int,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(current_admin),
+    actor: int = Depends(current_settings_admin),
 ) -> Response:
     # Та же постановка в очередь, что и у JSON-роутера веб-SPA.
     try:

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import (
     Car,
     CarStatus,
@@ -22,8 +22,9 @@ from app.db.session import get_session
 from app.domain import car_overview
 from app.domain import cars as cars_service
 from app.domain import drivers as drivers_service
+from app.domain import edits
 from app.errors import Conflict, NotFound
-from contracts import CarCreate, CarDTO, CarOverviewDTO
+from contracts import CarCreate, CarDTO, CarOverviewDTO, CarUpdate
 
 router = APIRouter()
 
@@ -108,7 +109,7 @@ async def overview(
 async def create_car(
     payload: CarCreate,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> CarDTO:
     plate = payload.plate.strip().upper()  # нормализация номера — как в боте
     if await cars_service.plate_exists(session, plate):
@@ -121,6 +122,25 @@ async def create_car(
         photo_path=payload.photo_path,
     )
     return _car_dto(car, None)
+
+
+@router.patch("/{car_id}", response_model=CarDTO)
+async def update_car(
+    car_id: int,
+    payload: CarUpdate,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("cars")),
+) -> CarDTO:
+    """Правка номера и марки. Позицию, пробег и онлайн ведёт Traccar — их тут нет.
+
+    Имя устройства в самом Traccar от этого не меняется: это его собственные данные.
+    """
+    car = await cars_service.get_car(session, car_id)
+    if car is None:
+        raise NotFound(f"машина {car_id} не найдена")
+    car = await edits.update_car(session, car, payload.model_dump(exclude_unset=True))
+    drivers = await drivers_service.active_by_car(session, [car.id])
+    return _car_dto(car, drivers.get(car.id))
 
 
 @router.get("/{car_id}", response_model=CarDTO)
@@ -157,7 +177,7 @@ async def _history_counters(session: AsyncSession, car_id: int) -> dict[str, int
 async def delete_car(
     car_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> None:
     car = await cars_service.get_car(session, car_id)
     if car is None:

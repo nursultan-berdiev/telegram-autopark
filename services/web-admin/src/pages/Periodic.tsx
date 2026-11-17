@@ -4,10 +4,13 @@ import { useApi } from "../lib/hooks";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import { scheduleText } from "../lib/periodic";
 import type { PeriodicTask } from "../lib/types";
+import { useCan } from "../lib/auth";
+import { EditTools, Field, InlineError, useInline } from "../components/Inline";
+import { IconButton } from "../components/icons";
 
 type PeriodType = "interval" | "crontab";
 
-function NewTask({ catalog, onDone }: { catalog: Record<string, string>; onDone: () => void }) {
+function NewTask({ catalog, onDone, onClose }: { catalog: Record<string, string>; onDone: () => void; onClose: () => void }) {
   const [name, setName] = useState("");
   const [task, setTask] = useState("");
   const [period, setPeriod] = useState<PeriodType>("interval");
@@ -38,7 +41,7 @@ function NewTask({ catalog, onDone }: { catalog: Record<string, string>; onDone:
   };
 
   return (
-    <Card title="Новое расписание">
+    <Card title="Новое расписание" className="editing" actions={<IconButton icon="close" label="Закрыть" onClick={onClose} />}>
       <div className="task-form">
         <label>Название</label>
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
@@ -94,7 +97,7 @@ function NewTask({ catalog, onDone }: { catalog: Record<string, string>; onDone:
       </div>
       <div className="actions-row">
         {canCreate ? (
-          <ActionButton label="Создать" onAction={create} onDone={onDone} />
+          <ActionButton perm="settings" label="Создать" onAction={create} onDone={onDone} />
         ) : (
           <button disabled>Создать</button>
         )}
@@ -103,17 +106,105 @@ function NewTask({ catalog, onDone }: { catalog: Record<string, string>; onDone:
   );
 }
 
+// Строка расписания: название и период правятся на месте; запуск, вкл/выкл и
+// удаление — значками.
+function TaskRow({ t, label, onChanged }: { t: PeriodicTask; label: string; onChanged: () => void }) {
+  const can = useCan("settings");
+  const cron = t.crontab != null;
+  const ed = useInline(
+    { name: t.name, period: cron ? t.crontab ?? "" : t.interval_seconds != null ? String(Math.round(t.interval_seconds / 60)) : "" },
+    async (changed) => {
+      const body: Record<string, unknown> = {};
+      if ("name" in changed) body.name = changed.name.trim();
+      if ("period" in changed) {
+        if (cron) body.crontab = changed.period.trim();
+        else {
+          const minutes = Number(changed.period);
+          if (!Number.isInteger(minutes) || minutes < 1) throw new Error("период — целое число минут");
+          body.interval_seconds = minutes * 60;
+        }
+      }
+      await api.patch(`/periodic-tasks/${t.id}`, body);
+      onChanged();
+    },
+  );
+  const [toggling, setToggling] = useState(false);
+  const toggle = async () => {
+    setToggling(true);
+    try {
+      await api.patch(`/periodic-tasks/${t.id}`, { enabled: !t.enabled });
+      onChanged();
+    } finally {
+      setToggling(false);
+    }
+  };
+  return (
+    <tr className={ed.editing ? "editing" : undefined}>
+      <td>
+        <Field ed={ed} name="name" view={t.name} placeholder="Название" autoFocus />
+      </td>
+      <td>{label}</td>
+      <td>
+        <Field ed={ed} name="period" view={scheduleText(t)} placeholder={cron ? "мин час день месяц день_недели" : "каждые N минут"} />
+        <InlineError ed={ed} />
+      </td>
+      <td>
+        <label className="switch-line" title={t.enabled ? "Выключить" : "Включить"}>
+          <input type="checkbox" className="switch" checked={t.enabled} disabled={!can || toggling} onChange={toggle} />
+          <span className="muted line-sub">{t.enabled ? "вкл" : "выкл"}</span>
+        </label>
+      </td>
+      <td>{fmtDate(t.last_run_at)}</td>
+      <td>{t.total_run_count}</td>
+      <td>
+        <div className="row-actions">
+        <EditTools ed={ed} can={can} label="Изменить название и период" />
+        {!ed.editing && (
+          <>
+            <ActionButton
+              perm="settings"
+              icon="play"
+              label="Запустить сейчас"
+              confirm="Поставить задачу в очередь сейчас?"
+              onAction={async () => {
+                await api.post(`/periodic-tasks/${t.id}/run`);
+                return "в очереди";
+              }}
+            />
+            <ActionButton perm="settings" icon="trash" label="Удалить расписание" confirm="Удалить расписание?" danger onAction={() => api.del(`/periodic-tasks/${t.id}`)} onDone={onChanged} />
+          </>
+        )}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 // Вкладка «Автоматизации» в настройках: задачи по всему парку, не по машине.
 export default function Periodic() {
+  const can = useCan("settings");
   const tasks = useApi<PeriodicTask[]>("/periodic-tasks");
   const catalog = useApi<Record<string, string>>("/periodic-tasks/catalog");
   const labels = catalog.data ?? {};
+  const [adding, setAdding] = useState(false);
 
   return (
     <>
-      {catalog.data && <NewTask catalog={catalog.data} onDone={tasks.reload} />}
+      {catalog.data && can && adding && (
+        <NewTask
+          catalog={catalog.data}
+          onDone={() => {
+            setAdding(false);
+            tasks.reload();
+          }}
+          onClose={() => setAdding(false)}
+        />
+      )}
 
-      <Card title="Расписания">
+      <Card
+        title="Расписания"
+        actions={can && !adding ? <IconButton icon="plus" label="Новое расписание" tone="primary" onClick={() => setAdding(true)} /> : undefined}
+      >
         <Async loading={tasks.loading} error={tasks.error} data={tasks.data} empty="Расписаний нет">
           {(rows) => (
             <table>
@@ -125,36 +216,7 @@ export default function Periodic() {
               </thead>
               <tbody>
                 {rows.map((t) => (
-                  <tr key={t.id}>
-                    <td>{t.name}</td>
-                    <td>{labels[t.task] ?? t.task}</td>
-                    <td>{scheduleText(t)}</td>
-                    <td>{t.enabled ? "вкл" : "выкл"}</td>
-                    <td>{fmtDate(t.last_run_at)}</td>
-                    <td>{t.total_run_count}</td>
-                    <td className="row-actions">
-                      <ActionButton
-                        label="Запустить"
-                        confirm="Поставить задачу в очередь сейчас?"
-                        onAction={async () => {
-                          await api.post(`/periodic-tasks/${t.id}/run`);
-                          return "В очереди";
-                        }}
-                      />
-                      <ActionButton
-                        label={t.enabled ? "Выключить" : "Включить"}
-                        onAction={() => api.patch(`/periodic-tasks/${t.id}`, { enabled: !t.enabled })}
-                        onDone={tasks.reload}
-                      />
-                      <ActionButton
-                        label="Удалить"
-                        confirm="Удалить расписание?"
-                        danger
-                        onAction={() => api.del(`/periodic-tasks/${t.id}`)}
-                        onDone={tasks.reload}
-                      />
-                    </td>
-                  </tr>
+                  <TaskRow key={t.id} t={t} label={labels[t.task] ?? t.task} onChanged={tasks.reload} />
                 ))}
               </tbody>
             </table>

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Rule, RuleType
 from app.db.session import get_session
 from app.errors import DomainError, NotFound
@@ -33,7 +33,7 @@ async def list_rules(
 async def create_rule(
     payload: RuleUpsert,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> RuleDTO:
     rule = Rule(
         car_id=payload.car_id,
@@ -53,7 +53,7 @@ async def update_rule(
     rule_id: int,
     payload: RuleUpsert,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> RuleDTO:
     rule = await session.get(Rule, rule_id)
     if rule is None:
@@ -72,7 +72,7 @@ async def update_rule(
 async def delete_rule(
     rule_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> Response:
     rule = await session.get(Rule, rule_id)
     if rule is None:

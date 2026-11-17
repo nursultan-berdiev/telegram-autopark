@@ -6,10 +6,11 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core, require_import_actor
+from app.auth import require_admin_actor, require_core, require_import_actor, require_perm
 from app.db.models import Fine
 from app.db.session import get_session
 from app.domain import cars as cars_service
+from app.domain import edits
 from app.domain import fine_live as fine_live_service
 from app.domain import fines as fines_service
 from app.domain import periodic as periodic_service
@@ -17,7 +18,7 @@ from app.errors import DomainError, NotFound
 from app.routers.periodic import run_dto
 from app.tasks import fines_tolom
 from app.tasks.celery_app import celery_app
-from contracts import FineCreate, FineDTO, FineImportItem, FineImportResult, FineLiveDTO, TaskRunDTO
+from contracts import FineCreate, FineDTO, FineImportItem, FineImportResult, FineLiveDTO, FineUpdate, TaskRunDTO
 
 router = APIRouter()
 
@@ -81,7 +82,7 @@ async def add_car_fine(
     car_id: int,
     payload: FineCreate,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("fines")),
 ) -> FineDTO:
     car = await cars_service.get_car(session, car_id)
     if car is None:
@@ -163,7 +164,7 @@ async def list_fleet_fines(
 @router.post("/fines/check", response_model=TaskRunDTO, status_code=202)
 async def check_fines_now(
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("fines")),
 ) -> TaskRunDTO:
     """Ставит проверку парка в очередь и отдаёт прогон, за которым следить.
 
@@ -218,11 +219,27 @@ async def get_fine_live(
     return found
 
 
+@router.patch("/fines/{fine_id}", response_model=FineDTO)
+async def update_fine(
+    fine_id: int,
+    payload: FineUpdate,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("fines")),
+) -> FineDTO:
+    """Правка штрафа. У штрафов из tolom.kg — только водитель и примечание."""
+    found = await fines_service.get_fine_with_plate(session, fine_id)
+    if found is None:
+        raise NotFound("штраф не найден")
+    fine, plate = found
+    fine = await edits.update_fine(session, fine, payload.model_dump(exclude_unset=True))
+    return _fine_dto(fine, plate)
+
+
 @router.post("/fines/{fine_id}/pay", response_model=FineDTO)
 async def pay_car_fine(
     fine_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("fines")),
 ) -> FineDTO:
     fine = await fines_service.pay_fine(session, fine_id)
     if fine is None:
@@ -234,7 +251,7 @@ async def pay_car_fine(
 async def delete_car_fine(
     fine_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("fines")),
 ) -> None:
     deleted = await fines_service.delete_fine(session, fine_id)
     if not deleted:

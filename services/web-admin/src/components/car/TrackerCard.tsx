@@ -3,8 +3,10 @@ import { useApi } from "../../lib/hooks";
 import { api } from "../../lib/api";
 import { ActionButton, Card, ErrorBox, Loading } from "../ui";
 import type { Tracker } from "../../lib/types";
+import { useCan } from "../../lib/auth";
 
 export default function TrackerCard({ carId }: { carId: string }) {
+  const can = useCan("cars");
   // Трекер может быть не привязан (ответ null) — это НЕ «загрузка»; Async бы их
   // не различил, поэтому состояние рисуем вручную по loading/error.
   const { data, error, loading, reload } = useApi<Tracker | null>(`/cars/${carId}/tracker`);
@@ -55,8 +57,9 @@ export default function TrackerCard({ carId }: { carId: string }) {
             <dt>Устройство</dt><dd>{data.external_id}</dd>
           </dl>
           <div className="actions-row">
-            <ActionButton
-              label="Отвязать"
+            <ActionButton perm="cars"
+              icon="unlink"
+              label="Отвязать трекер"
               confirm="Отвязать трекер от машины? База пробега ТО станет недостоверной до следующей отметки «выполнено»."
               danger
               onAction={() => api.del(`/cars/${carId}/tracker`)}
@@ -67,7 +70,7 @@ export default function TrackerCard({ carId }: { carId: string }) {
       ) : (
         <p className="muted">Трекер не привязан.</p>
       )}
-      <form className="form-grid" onSubmit={submit}>
+      {can && <form className="form-grid" onSubmit={submit}>
         <label>Провайдер<input value={provider} onChange={(e) => setProvider(e.target.value)} /></label>
         <label>
           ID устройства
@@ -78,7 +81,7 @@ export default function TrackerCard({ carId }: { carId: string }) {
           {err && <span className="error">{err}</span>}
           {ok && <span className="info">Сохранено</span>}
         </div>
-      </form>
+      </form>}
     </Card>
   );
 }

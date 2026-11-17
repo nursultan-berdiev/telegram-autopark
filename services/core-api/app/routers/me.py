@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_core
-from app.config import settings
+from app.domain.access import get_access
 from app.db.models import Driver
 from app.db.session import get_session
 from app.domain import cars as cars_service
@@ -50,8 +50,10 @@ async def me(
     session: AsyncSession = Depends(get_session),
     _: str = Depends(require_core),
 ) -> MeDTO:
-    if settings.is_admin(tg_id):
-        return MeDTO(role=Role.admin.value)
+    access = await get_access(session, tg_id)
+    if access is not None:
+        # Права — для бота: прятать лишнее в меню. Решает всё равно сервер.
+        return MeDTO(role=Role.admin.value, permissions=access.granted(), is_owner=access.is_owner)
 
     driver = (
         await drivers_service.get_driver_by_tg(session, tg_id)

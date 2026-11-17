@@ -5,6 +5,8 @@ import { useApi } from "../lib/hooks";
 import { ActionButton, Card, ErrorBox, Loading } from "../components/ui";
 import { CarPhoto, DriverSelfie } from "../components/CarPhoto";
 import { ToneChip } from "../components/listing";
+import { EditTools, Field, InlineError, Locked, toLocalInput, useInline } from "../components/Inline";
+import { useCan } from "../lib/auth";
 import { money } from "../lib/carStatus";
 import { dayText, whenText } from "../lib/dates";
 import { discountLine, fineStatus, fineTitle, fullIfDiscounted, paidByText, payNow } from "../lib/fines";
@@ -42,10 +44,26 @@ function CarBlock({ f, car }: { f: Fine; car?: CarOverview }) {
   );
 }
 
-function DriverBlock({ f, driver }: { f: Fine; driver?: DriverOverview }) {
+const SYNCED = ["tolom", "carcheck"];
+const lockReason = (f: Fine) => `Ведёт ${FINE_SOURCE[f.source] ?? f.source} — перезапишется при следующей проверке`;
+
+function DriverBlock({ f, driver, drivers, onSaved }: { f: Fine; driver?: DriverOverview; drivers: Map<number, DriverOverview>; onSaved: () => void }) {
+  const can = useCan("fines");
+  const ed = useInline({ driver_id: f.driver_id != null ? String(f.driver_id) : "" }, async (changed) => {
+    await api.patch(`/fines/${f.id}`, { driver_id: changed.driver_id ? Number(changed.driver_id) : null });
+    onSaved();
+  });
+  const options = [
+    { value: "", label: "не указан" },
+    ...[...drivers.values()]
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.full_name.localeCompare(b.full_name))
+      .map((d) => ({ value: String(d.id), label: `${d.full_name}${d.active ? "" : " (уволен)"}` })),
+  ];
   return (
-    <Card title="Водитель на момент нарушения">
-      {f.driver_id == null ? (
+    <Card title="Водитель на момент нарушения" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить водителя" />}>
+      {ed.editing ? (
+        <Field ed={ed} name="driver_id" type="select" options={options} view={null} autoFocus />
+      ) : f.driver_id == null ? (
         <div className="muted">Не определён: в момент нарушения за машиной не было водителя по нашим данным.</div>
       ) : !driver ? (
         <Loading />
@@ -66,23 +84,49 @@ function DriverBlock({ f, driver }: { f: Fine; driver?: DriverOverview }) {
           </span>
         </Link>
       )}
+      <InlineError ed={ed} />
     </Card>
   );
 }
 
+const num = (v: string | null) => (v != null ? String(Number(v)) : "");
+
 function MoneyBlock({ f, onChanged, onDeleted }: { f: Fine; onChanged: () => void; onDeleted: () => void }) {
+  const can = useCan("fines");
+  const synced = SYNCED.includes(f.source);
   const full = fullIfDiscounted(f);
   const discount = discountLine(f);
+  // Суммы правятся только у ручного штрафа: у tolom.kg их ведёт сервис.
+  const ed = useInline({ amount: num(f.amount), amount_to_pay: num(f.amount_to_pay) }, async (changed) => {
+    const body = Object.fromEntries(Object.entries(changed).map(([k, v]) => [k, v.trim() ? v.replace(",", ".") : null]));
+    await api.patch(`/fines/${f.id}`, body);
+    onChanged();
+  });
+  const tools = (
+    <>
+      {!synced && <EditTools ed={ed} can={can} label="Изменить суммы" />}
+      {!ed.editing && (
+        <ActionButton perm="fines" icon="trash" label="Удалить штраф" confirm="Удалить штраф из базы?" danger onAction={() => api.del(`/fines/${f.id}`)} onDone={onDeleted} />
+      )}
+    </>
+  );
   return (
-    <Card>
+    <Card title="Сумма" className={ed.editing ? "editing" : undefined} actions={tools}>
       <div className="fine-money">
         <div>
-          <div className="muted line-sub">{f.status === "paid" ? "Сумма штрафа" : "К оплате сейчас"}</div>
-          <div className="fine-amount">
-            {money(payNow(f))}
-            {full && <s className="muted">{money(full)}</s>}
-          </div>
-          {discount && <div className={`tone-${discount.tone}`}>{discount.text}</div>}
+          <div className="muted line-sub">{ed.editing ? "Сумма штрафа и со скидкой" : f.status === "paid" ? "Сумма штрафа" : "К оплате сейчас"}</div>
+          {ed.editing ? (
+            <div className="inline-pair">
+              <Field ed={ed} name="amount" type="decimal" view={null} placeholder="Сумма" autoFocus />
+              <Field ed={ed} name="amount_to_pay" type="decimal" view={null} placeholder="Со скидкой (если есть)" />
+            </div>
+          ) : (
+            <div className="fine-amount">
+              {money(payNow(f))}
+              {full && <s className="muted">{money(full)}</s>}
+            </div>
+          )}
+          {discount && !ed.editing && <div className={`tone-${discount.tone}`}>{discount.text}</div>}
         </div>
         <ToneChip label={fineStatus(f)} />
       </div>
@@ -92,12 +136,109 @@ function MoneyBlock({ f, onChanged, onDeleted }: { f: Fine; onChanged: () => voi
           {f.paid_by ? ` · ${paidByText(f.paid_by)}` : ""}
         </div>
       )}
-      <div className="actions-row">
-        {f.status !== "paid" && (
-          <ActionButton label="Отметить оплаченным" confirm="Отметить штраф оплаченным?" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={onChanged} />
+      {f.status !== "paid" && !ed.editing && (
+        <div className="actions-row">
+          <ActionButton perm="fines" label="Отметить оплаченным" confirm="Отметить штраф оплаченным?" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={onChanged} />
+        </div>
+      )}
+      <InlineError ed={ed} />
+    </Card>
+  );
+}
+
+// «Нарушение»: что, где, когда — правится на месте; у штрафа из tolom.kg — только примечание.
+function ViolationBlock({ f, live, onSaved }: { f: Fine; live: FineLive | null; onSaved: () => void }) {
+  const can = useCan("fines");
+  const synced = SYNCED.includes(f.source);
+  const reason = lockReason(f);
+  const listed = live?.state === "listed" ? live : null;
+  const place = f.place ?? listed?.place ?? null;
+  const article = f.article ?? listed?.article ?? null;
+  const what = f.violation_title ?? listed?.violation_title ?? null;
+  const fromLive = <span className="muted line-sub"> · по данным tolom.kg</span>;
+  const ed = useInline(
+    {
+      violation_title: f.violation_title ?? "",
+      article: f.article ?? "",
+      issued_at: toLocalInput(f.issued_at),
+      place: f.place ?? "",
+      external_ref: f.external_ref ?? "",
+      note: f.note ?? "",
+    },
+    async (changed) => {
+      const body: Record<string, unknown> = { ...changed };
+      if ("issued_at" in changed) body.issued_at = new Date(changed.issued_at).toISOString();
+      await api.patch(`/fines/${f.id}`, body);
+      onSaved();
+    },
+  );
+  // Поле сервиса: у tolom.kg в режиме правки — с замком, у ручного — ввод.
+  const cell = (name: string, view: React.ReactNode, type?: "datetime-local" | "textarea") =>
+    synced ? (
+      <Locked ed={ed} reason={reason}>
+        {view}
+      </Locked>
+    ) : (
+      <Field ed={ed} name={name} view={view} type={type} />
+    );
+  return (
+    <Card title="Нарушение" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить нарушение" />}>
+      <dl className="facts-list fine-facts">
+        <dt>Что</dt>
+        <dd>{cell("violation_title", <>{what ?? "—"}{!f.violation_title && what && fromLive}</>)}</dd>
+        {(article || ed.editing) && (
+          <>
+            <dt>Статья</dt>
+            <dd>{cell("article", <>{article ?? "—"}{!f.article && article && fromLive}</>)}</dd>
+          </>
         )}
-        <ActionButton label="Удалить" confirm="Удалить штраф из базы?" danger onAction={() => api.del(`/fines/${f.id}`)} onDone={onDeleted} />
-      </div>
+        <dt>Когда</dt>
+        <dd>{cell("issued_at", whenText(f.issued_at), "datetime-local")}</dd>
+        <dt>Где</dt>
+        <dd>{cell("place", <>{place ?? <span className="muted">место не указано</span>}{!f.place && place && fromLive}</>)}</dd>
+        {f.protocol_kind && (
+          <>
+            <dt>Как выявлено</dt>
+            <dd>{PROTOCOL_KIND[f.protocol_kind] ?? f.protocol_kind}</dd>
+          </>
+        )}
+        {(f.source !== "manual" || ed.editing) && (
+          <>
+            <dt>Постановление</dt>
+            <dd>{cell("external_ref", f.external_ref ?? "—")}</dd>
+          </>
+        )}
+        {f.payment_code && (
+          <>
+            <dt>Код оплаты</dt>
+            <dd>{f.payment_code}</dd>
+          </>
+        )}
+        {(f.delivery_date || f.source === "tolom") && (
+          <>
+            <dt>Вручено</dt>
+            <dd>{f.delivery_date ? dayText(f.delivery_date) : "ещё не вручено"}</dd>
+          </>
+        )}
+        <dt>Источник</dt>
+        <dd>{FINE_SOURCE[f.source] ?? f.source}</dd>
+        {f.last_seen_at && (
+          <>
+            <dt>Сверка</dt>
+            <dd>последний раз видели {whenText(f.last_seen_at)}</dd>
+          </>
+        )}
+        {(f.note || ed.editing) && (
+          <>
+            <dt>Примечание</dt>
+            <dd>
+              <Field ed={ed} name="note" type="textarea" view={f.note} placeholder="Например: водитель признал, оплатит до пятницы" />
+            </dd>
+          </>
+        )}
+      </dl>
+      {ed.editing && synced && <p className="muted hint inline-hint">Штраф пришёл из tolom.kg: здесь правится только примечание, остальное ведёт сервис.</p>}
+      <InlineError ed={ed} />
     </Card>
   );
 }
@@ -188,10 +329,7 @@ export default function FineDetail() {
   const driver = f.driver_id != null ? driverById.get(f.driver_id) : undefined;
   // Чего нет в базе (старые записи, протоколы ERPN без названия) — из сверки с tolom.kg.
   const listed = live.data?.state === "listed" ? live.data : null;
-  const place = f.place ?? listed?.place ?? null;
-  const article = f.article ?? listed?.article ?? null;
-  const what = f.violation_title ?? listed?.violation_title ?? null;
-  const title = fineTitle({ violation_title: what, article });
+  const title = fineTitle({ violation_title: f.violation_title ?? listed?.violation_title ?? null, article: f.article ?? listed?.article ?? null });
 
   return (
     <>
@@ -208,34 +346,11 @@ export default function FineDetail() {
       <div className="fine-layout">
         <div className="fine-col">
           <CarBlock f={f} car={car} />
-          <DriverBlock f={f} driver={driver} />
+          <DriverBlock f={f} driver={driver} drivers={driverById} onSaved={fine.reload} />
         </div>
         <div className="fine-col">
           <MoneyBlock f={f} onChanged={fine.reload} onDeleted={() => nav("/fines", { replace: true })} />
-          <Card title="Нарушение">
-            <dl className="facts-list fine-facts">
-              <Fact label="Что">
-                {what ?? "—"}
-                {!f.violation_title && what && <span className="muted line-sub"> · по данным tolom.kg</span>}
-              </Fact>
-              <Fact label="Статья">
-                {article}
-                {!f.article && article && <span className="muted line-sub"> · по данным tolom.kg</span>}
-              </Fact>
-              <Fact label="Когда">{whenText(f.issued_at)}</Fact>
-              <Fact label="Где">
-                {place ?? <span className="muted">место не указано</span>}
-                {!f.place && place && <span className="muted line-sub"> · по данным tolom.kg</span>}
-              </Fact>
-              <Fact label="Как выявлено">{f.protocol_kind ? PROTOCOL_KIND[f.protocol_kind] ?? f.protocol_kind : null}</Fact>
-              <Fact label="Постановление">{f.source !== "manual" ? f.external_ref : null}</Fact>
-              <Fact label="Код оплаты">{f.payment_code}</Fact>
-              <Fact label="Вручено">{f.delivery_date ? dayText(f.delivery_date) : f.source === "tolom" ? "ещё не вручено" : null}</Fact>
-              <Fact label="Источник">{FINE_SOURCE[f.source] ?? f.source}</Fact>
-              <Fact label="Сверка">{f.last_seen_at ? `последний раз видели ${whenText(f.last_seen_at)}` : null}</Fact>
-              <Fact label="Примечание">{f.note}</Fact>
-            </dl>
-          </Card>
+          <ViolationBlock f={f} live={live.data} onSaved={fine.reload} />
           <LiveBlock f={f} live={live} ourModel={car?.model ?? null} />
         </div>
       </div>

@@ -168,6 +168,10 @@ class PaymentSchedule(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Когда условия графика задали последний раз (set_schedule обнуляет счёт):
+    # оплаты раньше этого момента на текущий график не влияют, и их правка
+    # пересчитывать его не должна. NULL у старых строк — считаем от created_at.
+    epoch_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     driver: Mapped["Driver"] = relationship(back_populates="schedule")
 
@@ -202,6 +206,13 @@ class Payment(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Правка суммы админом (чек распознан неверно). original_amount — как было
+    # записано изначально; applied_amount — сколько из этой оплаты сейчас учтено
+    # в графике: NULL значит «учтено как есть», не NULL — правка ждёт «Пересчитать».
+    original_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    applied_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     driver: Mapped["Driver"] = relationship(back_populates="payments")
 
@@ -652,6 +663,29 @@ class TaskRun(Base):
     payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Кто запустил прогон кнопкой из бота; у крона пусто.
     requested_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class AdminUser(Base):
+    """Пользователь админки с правами по разделам.
+
+    Владельцы — это ADMIN_IDS из окружения: у них все права и управление
+    доступом, и через интерфейс их не изменить (иначе можно запереть себя).
+    Здесь — остальные: вход в таблицу даёт просмотр, правка — по разделам.
+    """
+
+    __tablename__ = "admin_users"
+
+    tg_user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Ключи разделов из app/domain/access.SECTIONS — списком, чтобы новый раздел
+    # не требовал миграции.
+    permissions: Mapped[list] = mapped_column(JSON, default=list)
+    active: Mapped[bool] = mapped_column(default=True, server_default="true")
+    created_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AdminLoginToken(Base):

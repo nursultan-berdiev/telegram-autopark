@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import CarState, MaintenanceItem
 from app.db.session import get_session
 from app.domain import cars as cars_service
@@ -57,7 +57,7 @@ async def put_car_maintenance(
     car_id: int,
     payload: MaintenanceUpsert,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("cars")),
 ) -> MaintenanceDTO:
     car = await cars_service.get_car(session, car_id)
     if car is None:
@@ -80,7 +80,7 @@ async def mark_car_maintenance_done(
     car_id: int,
     mtype: str,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> MaintenanceDTO:
     car = await cars_service.get_car(session, car_id)
     if car is None:

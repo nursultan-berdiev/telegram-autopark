@@ -35,7 +35,8 @@ export default function EngineCommands({
                     <td>{fmtDate(c.created_at)}</td>
                     <td className="row-actions">
                       {c.status === "armed" && (
-                        <ActionButton
+                        <ActionButton perm="engine"
+                          icon="close"
                           label="Отменить ожидание"
                           confirm="Отменить взведённую блокировку?"
                           onAction={() => cancelArmed(c.id)}

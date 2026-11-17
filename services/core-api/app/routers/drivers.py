@@ -8,12 +8,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Driver
 from app.db.session import get_session
 from app.domain import cars as cars_service
 from app.domain import driver_overview
 from app.domain import drivers as drivers_service
+from app.domain import edits
 from app.domain import schedules as schedules_service
 from app.domain import invitations as invitations_service
 from app.errors import Conflict, NotFound
@@ -22,6 +23,7 @@ from contracts import (
     DriverOverviewDTO,
     DriverRegister,
     DriverStatsDTO,
+    DriverUpdate,
     DriverWithStats,
 )
 
@@ -167,11 +169,27 @@ async def register(
     return _driver_dto(driver, car.plate if car else None)
 
 
+@router.patch("/{driver_id}", response_model=DriverDTO)
+async def update_driver(
+    driver_id: int,
+    payload: DriverUpdate,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("drivers")),
+) -> DriverDTO:
+    """Правка ФИО, телефона и ИНН. Telegram-аккаунт — личность водителя, его не меняем."""
+    driver = await drivers_service.get_driver(session, driver_id)
+    if driver is None:
+        raise NotFound(f"водитель {driver_id} не найден")
+    driver = await edits.update_driver(session, driver, payload.model_dump(exclude_unset=True))
+    car = await cars_service.get_car(session, driver.car_id) if driver.car_id else None
+    return _driver_dto(driver, car.plate if car else None)
+
+
 @router.post("/{driver_id}/fire", response_model=FireResult)
 async def fire(
     driver_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("drivers")),
 ) -> FireResult:
     driver = await drivers_service.get_driver(session, driver_id)
     if driver is None:

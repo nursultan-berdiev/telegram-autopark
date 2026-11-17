@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { api } from "../lib/api";
+import { useCan } from "../lib/auth";
+import { EditTools, Field, InlineError, useInline } from "../components/Inline";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import { ToneLine } from "../components/CarPhoto";
 import Collapsible from "../components/Collapsible";
@@ -35,6 +37,77 @@ function serviceLine(items: Maintenance[] | null): Line {
   const late = items.filter((m) => m.over_km != null && Number(m.over_km) > 0);
   if (late.length) return { text: `просрочено: ${late.map((m) => m.type).join(", ")}`, tone: "bad" };
   return { text: "в норме", tone: "ok" };
+}
+
+// Шапка машины: номер и марка правятся прямо здесь — карандаш, поля, галочка.
+function CarHead({
+  c,
+  onSaved,
+  onDeleted,
+  sendCommand,
+  refreshEngine,
+}: {
+  c: CarOverview;
+  onSaved: () => void;
+  onDeleted: () => void;
+  sendCommand: (type: "engine_block" | "engine_unblock") => Promise<string>;
+  refreshEngine: () => void;
+}) {
+  const canCars = useCan("cars");
+  const canEngine = useCan("engine");
+  const ed = useInline({ plate: c.plate, model: c.model ?? "" }, async (changed) => {
+    await api.patch(`/cars/${c.id}`, changed);
+    onSaved();
+  });
+  return (
+    <>
+      <div className={`car-page-head${ed.editing ? " editing" : ""}`}>
+        <h1>
+          <Field ed={ed} name="plate" view={c.plate} placeholder="Госномер" className="inline-h1" autoFocus />
+        </h1>
+        <span className="car-model">
+          <Field ed={ed} name="model" view={c.model ?? "марка не указана"} placeholder="Марка и модель" />
+        </span>
+        <EditTools ed={ed} can={canCars} label="Изменить номер и марку" />
+        {c.open_alerts > 0 && !ed.editing && (
+          <Link className="chip warn" to="/journals?tab=alerts">
+            Алерты: {c.open_alerts}
+          </Link>
+        )}
+        <div className="actions-row">
+          {canEngine && (
+            <>
+              <ActionButton
+                label="Заблокировать двигатель"
+                confirm="Заблокировать двигатель? На едущей машине блокировка взведётся и сработает на ближайшей безопасной остановке."
+                danger
+                onAction={() => sendCommand("engine_block")}
+                onDone={refreshEngine}
+              />
+              <ActionButton
+                label="Разблокировать"
+                confirm="Разблокировать двигатель?"
+                onAction={() => sendCommand("engine_unblock")}
+                onDone={refreshEngine}
+              />
+            </>
+          )}
+          {canCars && c.status === "free" && (
+            <ActionButton
+              icon="trash"
+              label="Удалить машину"
+              confirm="Удалить машину? Доступно только для свободной машины без истории."
+              danger
+              onAction={() => api.del(`/cars/${c.id}`)}
+              onDone={onDeleted}
+            />
+          )}
+        </div>
+      </div>
+      {ed.editing && <p className="muted hint inline-hint">Позицию, пробег и связь ведёт Traccar — их здесь не правят. Имя устройства в самом Traccar не меняется.</p>}
+      <InlineError ed={ed} />
+    </>
+  );
 }
 
 export default function CarDetail() {
@@ -79,39 +152,13 @@ export default function CarDetail() {
       <Async loading={overview.loading} error={overview.error} data={car} empty="Машина не найдена">
         {(c) => (
           <>
-            <div className="car-page-head">
-              <h1>{c.plate}</h1>
-              <span className="car-model">{c.model ?? "марка не указана"}</span>
-              {c.open_alerts > 0 && (
-                <Link className="chip warn" to="/journals?tab=alerts">
-                  Алерты: {c.open_alerts}
-                </Link>
-              )}
-              <div className="actions-row">
-                <ActionButton
-                  label="Заблокировать двигатель"
-                  confirm="Заблокировать двигатель? На едущей машине блокировка взведётся и сработает на ближайшей безопасной остановке."
-                  danger
-                  onAction={() => sendCommand("engine_block")}
-                  onDone={refreshEngine}
-                />
-                <ActionButton
-                  label="Разблокировать"
-                  confirm="Разблокировать двигатель?"
-                  onAction={() => sendCommand("engine_unblock")}
-                  onDone={refreshEngine}
-                />
-                {c.status === "free" && (
-                  <ActionButton
-                    label="Удалить машину"
-                    confirm="Удалить машину? Доступно только для свободной машины без истории."
-                    danger
-                    onAction={() => api.del(`/cars/${id}`)}
-                    onDone={() => navigate("/cars")}
-                  />
-                )}
-              </div>
-            </div>
+            <CarHead
+              c={c}
+              onSaved={overview.reload}
+              onDeleted={() => navigate("/cars")}
+              sendCommand={sendCommand}
+              refreshEngine={refreshEngine}
+            />
 
             <div className="car-layout">
               <div className="car-col">

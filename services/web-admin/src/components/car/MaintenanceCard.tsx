@@ -3,8 +3,10 @@ import { useApi } from "../../lib/hooks";
 import { api } from "../../lib/api";
 import { ActionButton, Async, Card, fmtDate } from "../ui";
 import type { Maintenance } from "../../lib/types";
+import { useCan } from "../../lib/auth";
 
 export default function MaintenanceCard({ carId }: { carId: string }) {
+  const can = useCan("cars");
   const { data, error, loading, reload } = useApi<Maintenance[]>(`/cars/${carId}/maintenance`);
   const [type, setType] = useState("oil");
   const [intervalKm, setIntervalKm] = useState("10000");
@@ -81,8 +83,9 @@ export default function MaintenanceCard({ carId }: { carId: string }) {
                   <td>{fmtDate(m.last_service_at)}</td>
                   <td className="row-actions">
                     <button type="button" onClick={() => edit(m)}>Изменить</button>
-                    <ActionButton
-                      label="Выполнено"
+                    <ActionButton perm="cars"
+                      icon="check"
+                      label="ТО выполнено"
                       confirm="Отметить ТО выполненным сейчас (по текущему пробегу)?"
                       onAction={() => api.post(`/cars/${carId}/maintenance/${encodeURIComponent(m.type)}/done`)}
                       onDone={reload}
@@ -94,7 +97,7 @@ export default function MaintenanceCard({ carId }: { carId: string }) {
           </table>
         )}
       </Async>
-      <form className="form-grid" onSubmit={submit}>
+      {can && <form className="form-grid" onSubmit={submit}>
         <label>Тип<input value={type} onChange={(e) => setType(e.target.value)} placeholder="oil" /></label>
         <label>
           Интервал, км
@@ -110,7 +113,7 @@ export default function MaintenanceCard({ carId }: { carId: string }) {
           {err && <span className="error">{err}</span>}
           {ok && <span className="info">Сохранено</span>}
         </div>
-      </form>
+      </form>}
       <p className="hint muted">
         Пустое «Последнее ТО» для нового типа = текущий пробег. Чтобы поправить
         существующий тип, нажмите «Изменить» — иначе база ТО сбросится на «сейчас».

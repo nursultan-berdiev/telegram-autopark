@@ -1,8 +1,34 @@
 // Типы ответов core-api — только поля, которые рисуем в SPA-скелете.
 
+// Разделы прав (app/domain/access.SECTIONS): правка выдаётся по каждому отдельно.
+export type Section = "cars" | "drivers" | "payments" | "fines" | "engine" | "announcements" | "settings" | "map";
+
 export interface WhoAmI {
   tg_user_id: number;
   is_admin: boolean;
+  name: string | null;
+  is_owner: boolean;
+  permissions: Section[];
+}
+
+// GET /admin-users — управление доступом (только владелец).
+export interface AccessSection {
+  key: Section;
+  label: string;
+  hint: string;
+}
+export interface AdminUser {
+  tg_user_id: number;
+  name: string | null;
+  is_owner: boolean;
+  active: boolean;
+  permissions: Section[];
+  created_at: string | null;
+  updated_at: string | null;
+}
+export interface AdminUsers {
+  sections: AccessSection[];
+  users: AdminUser[];
 }
 
 export interface Car {
@@ -89,6 +115,46 @@ export interface Payment {
   paid_at: string | null;
   receipt_kind: string;
   created_at: string | null;
+  original_amount: string | null; // как было записано до правки
+  needs_recalc: boolean; // правка суммы ждёт «Пересчитать»
+  edited_at: string | null;
+  edited_by: number | null;
+}
+
+// GET /payments, /payments/{id} — раздел «Оплаты» (contracts.PaymentAdminDTO).
+export interface PaymentAdmin extends Payment {
+  receipt_file_id: string | null;
+  driver_name: string | null;
+  car_plate: string | null;
+  recognized_amount: string | null;
+  recognized_paid_at: string | null;
+  recognized_note: string | null;
+  in_current_schedule: boolean | null; // нет — оплата до текущих условий графика
+}
+
+// GET /drivers/{id}/schedule → status (contracts.ScheduleStatusDTO).
+export interface ScheduleState {
+  next_due_date: string;
+  amount: string;
+  paid_in_period: string;
+  remaining_current: string;
+  overdue_periods: number;
+  overdue_days: number;
+  debt_now: string;
+  is_overdue: boolean;
+  summary: string;
+  period_label: string;
+}
+
+// POST /drivers/{id}/recalculate (contracts.RecalcResultDTO).
+export interface RecalcResult {
+  applied: number;
+  outside: number;
+  delta: string;
+  before: ScheduleState | null;
+  after: ScheduleState | null;
+  engine: string;
+  engine_text: string;
 }
 
 // GET /reports/today-payments (contracts.TodayPaymentRow).

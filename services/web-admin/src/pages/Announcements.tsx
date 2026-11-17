@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import type { Announcement } from "../lib/types";
+import { useCan } from "../lib/auth";
 
 // Лимит из контракта ANNOUNCEMENT_MAX_TEXT. Telegram меряет длину в UTF-16 code
 // units — ровно то, что считает String.length в JS, поэтому text.length здесь
@@ -11,6 +12,7 @@ const MAX = 3500;
 
 export default function Announcements() {
   const { data, error, loading, reload } = useApi<Announcement[]>("/announcements");
+  const can = useCan("announcements");
   const [text, setText] = useState("");
   const trimmed = text.trim();
   const over = text.length > MAX;
@@ -26,6 +28,7 @@ export default function Announcements() {
     <>
       <h1>Объявления</h1>
 
+      {can && (
       <Card title="Новое объявление">
         <textarea
           className="field"
@@ -45,7 +48,7 @@ export default function Announcements() {
         )}
         <div className="actions-row">
           {canSend ? (
-            <ActionButton
+            <ActionButton perm="announcements"
               label="Разослать"
               confirm="Разослать объявление всем активным водителям?"
               onAction={publish}
@@ -56,6 +59,7 @@ export default function Announcements() {
           )}
         </div>
       </Card>
+      )}
 
       <Card title="История">
         <Async loading={loading} error={error} data={data} empty="Объявлений не было">
@@ -71,8 +75,9 @@ export default function Announcements() {
                     <td className="wrap">{a.text}</td>
                     <td>{a.recipients}</td>
                     <td className="row-actions">
-                      <ActionButton
-                        label="Удалить"
+                      <ActionButton perm="announcements"
+                        icon="trash"
+                        label="Удалить объявление"
                         confirm="Удалить объявление из истории?"
                         danger
                         onAction={() => api.del(`/announcements/${a.id}`)}

@@ -17,7 +17,11 @@ router.callback_query.filter(IsAdmin)
 
 
 @router.message(F.text == BTN_NEW_DRIVER)
-async def new_driver_start(message: Message, api: ApiClient) -> None:
+async def new_driver_start(message: Message, api: ApiClient, perms: frozenset[str] = frozenset()) -> None:
+    # Не начинаем сценарий, который в конце упрётся в отказ сервера.
+    if "drivers" not in perms:
+        await message.answer("Нет права «Водители» — его выдаёт владелец в веб-админке.")
+        return
     free_cars = await api.cars(free=True)
     if not free_cars:
         await message.answer(

@@ -15,6 +15,7 @@ from app.web.deps import NotLoggedIn
 from app.jobs import start_jobs
 from app.logger import setup_logging
 from app.routers import (
+    access,
     alerts,
     announcements,
     assistant,
@@ -117,6 +118,7 @@ app.include_router(documents.router, tags=["documents"])
 app.include_router(photo_inspections.router, tags=["photo-inspections"])
 app.include_router(media.router, tags=["media"])
 app.include_router(audit.router, tags=["audit"])
+app.include_router(access.router, tags=["access"])
 app.include_router(web_session.router, tags=["web-session"])
 app.include_router(admin.router, tags=["admin"])
 

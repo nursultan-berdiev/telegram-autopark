@@ -13,7 +13,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 
-from app.auth import require_admin_actor
+from app.auth import require_perm
 from app.clients import adapter
 from app.config import settings
 
@@ -21,12 +21,12 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.post("/traccar/sso", dependencies=[Depends(require_admin_actor)])
+@router.post("/traccar/sso", dependencies=[Depends(require_perm("map"))])
 async def traccar_sso() -> JSONResponse:
     """URL карты Traccar с токеном автологина (SPA открывает в новой вкладке).
 
     POST, а не GET: ручка выдаёт живую сессию в общую учётку Traccar — это
-    действие, а не чтение. Под require_admin_actor (админ-гейт + CSRF-заголовок у
+    действие, а не чтение. Под require_perm("map") (право на карту + CSRF-заголовок у
     куки) и аудит-middleware пишет мутации, так что в журнале остаётся след, кто
     открыл карту (на GET middleware аудит не писал бы). Токен многоразовый до
     expiration, не «одноразовый»; живёт недолго и уходит в query — ответ не

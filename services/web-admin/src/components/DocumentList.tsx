@@ -53,8 +53,9 @@ export default function DocumentList({ path }: { path: string }) {
                   <a href={href} target="_blank" rel="noopener noreferrer">
                     Открыть
                   </a>
-                  <ActionButton
-                    label="Удалить"
+                  <ActionButton perm="settings"
+                    icon="trash"
+                    label="Удалить документ"
                     confirm="Удалить документ?"
                     danger
                     onAction={() => api.del(`/documents/${d.id}`)}

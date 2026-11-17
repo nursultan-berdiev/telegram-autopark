@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import PaymentSchedule, SchedulePeriod
 from app.db.session import get_session
 from app.domain import drivers as drivers_service
@@ -71,7 +71,7 @@ async def put_driver_schedule(
     driver_id: int,
     payload: ScheduleUpsert,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("payments")),
 ) -> ScheduleWithStatus:
     driver = await drivers_service.get_driver(session, driver_id)
     if driver is None:

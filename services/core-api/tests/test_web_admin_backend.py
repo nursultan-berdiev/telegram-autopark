@@ -100,7 +100,9 @@ async def test_login_link_bot_ok(client, admin_headers):
 async def test_whoami(client):
     ok = await client.get("/whoami", headers=_web())
     assert ok.status_code == 200
-    assert ok.json() == {"tg_user_id": ADMIN, "is_admin": True}
+    body = ok.json()
+    assert (body["tg_user_id"], body["is_admin"], body["is_owner"]) == (ADMIN, True, True)
+    assert "engine" in body["permissions"] and "map" in body["permissions"]
     anon = await client.get("/whoami", headers={"Authorization": ""})
     assert anon.status_code == 401
 

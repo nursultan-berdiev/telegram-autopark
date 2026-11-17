@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Document
 from app.db.session import get_session
 from app.domain import cars as cars_service
@@ -80,7 +80,7 @@ async def get_document(
 async def add_document(
     payload: DocumentCreate,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("settings")),
 ) -> DocumentDTO:
     document = await documents_service.add_document(
         session,
@@ -99,7 +99,7 @@ async def add_document(
 async def delete_document(
     document_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> Response:
     if not await documents_service.delete_document(session, document_id):
         raise NotFound(f"документ {document_id} не найден")
