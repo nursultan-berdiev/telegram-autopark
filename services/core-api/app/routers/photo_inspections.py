@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_core, tg_user_id
+from app.auth import require_core, require_perm, tg_user_id
 from app.db.session import get_session
 from app.domain import cars as cars_service
 from app.domain import photo_inspections as photo_service
@@ -20,6 +20,7 @@ from contracts import (
     PhotoInspectionCreate,
     PhotoInspectionDTO,
     PhotoInspectionResult,
+    PhotoScheduleUpdate,
     PhotoStatusDTO,
 )
 
@@ -119,6 +120,19 @@ async def get_inspection(
     if view is None:
         raise NotFound(f"осмотр {inspection_id} не найден")
     return _dto(view)
+
+
+@router.put("/drivers/{driver_id}/photo-schedule", response_model=PhotoStatusDTO)
+async def move_due(
+    driver_id: int,
+    payload: PhotoScheduleUpdate,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("drivers")),
+) -> PhotoStatusDTO:
+    """Перенос срока фотоконтроля водителя."""
+    now = _now()
+    await photo_service.move_due(session, driver_id, payload.next_due_on, now)
+    return _status_dto((await photo_service.statuses(session, now, driver_id=driver_id))[0])
 
 
 @router.get("/drivers/{driver_id}/photo-status", response_model=PhotoStatusDTO)

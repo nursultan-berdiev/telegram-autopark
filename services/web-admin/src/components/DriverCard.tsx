@@ -12,7 +12,7 @@ export default function DriverCard({ d }: { d: DriverOverview }) {
   return (
     <article className="car-card">
       <Link to={`/drivers/${d.id}`} className="car-photo selfie" tabIndex={-1}>
-        <DriverSelfie id={d.id} name={d.full_name} hasSelfie={d.has_selfie} />
+        <DriverSelfie id={d.id} name={d.full_name} hasSelfie={d.has_selfie} rev={d.selfie_rev} />
       </Link>
       <div className="car-body">
         <div className="car-head">

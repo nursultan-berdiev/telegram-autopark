@@ -23,6 +23,7 @@ from .documents import (
     DOCUMENT_MAX_FILE_NAME,
     DOCUMENT_MAX_TITLE,
     DocumentCreate,
+    DocumentPatch,
     DocumentDTO,
 )
 from .drivers import (
@@ -30,6 +31,7 @@ from .drivers import (
     DriverOverviewDTO,
     DriverRegister,
     DriverUpdate,
+    PhotoScheduleUpdate,
     AccessSectionDTO,
     AdminUserDTO,
     AdminUsersDTO,
@@ -99,7 +101,7 @@ from .telemetry import TelemetryBatchResult, TelemetryPoint
 __all__ = [
     "DTO", "Problem", "Role",
     "CarDTO", "CarCreate", "CarUpdate", "CarOverviewDTO", "CarStateDTO", "TrackerDTO", "TrackerUpsert",
-    "DriverDTO", "DriverOverviewDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister", "DriverUpdate",
+    "DriverDTO", "DriverOverviewDTO", "DriverStatsDTO", "DriverWithStats", "DriverRegister", "DriverUpdate", "PhotoScheduleUpdate",
     "AccessSectionDTO", "AdminUserDTO", "AdminUsersDTO", "AdminUserSave",
     "MeDTO", "InvitationDTO", "InviteCheckDTO",
     "ScheduleDTO", "ScheduleStatusDTO", "ScheduleWithStatus", "ScheduleUpsert",
@@ -116,7 +118,7 @@ __all__ = [
     "PeriodicTaskDTO", "PeriodicTaskUpsert", "PeriodicTaskPatch", "TaskRunDTO",
     "AnnouncementCreate", "AnnouncementDTO",
     "ANNOUNCEMENT_MAX_TEXT", "render_announcement", "telegram_length",
-    "DocumentCreate", "DocumentDTO", "DOCUMENT_MAX_TITLE",
+    "DocumentCreate", "DocumentDTO", "DocumentPatch", "DOCUMENT_MAX_TITLE",
     "DOCUMENT_MAX_FILE_NAME", "DOCUMENT_MAX_FILE_ID",
     "PhotoInspectionCreate", "PhotoInspectionDTO", "PhotoInspectionResult", "PhotoStatusDTO",
     "PHOTO_COMMENT_MAX",

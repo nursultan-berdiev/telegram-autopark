@@ -57,6 +57,7 @@ def _fine_dto(fine: Fine, plate: str | None = None) -> FineDTO:
         note=fine.note,
         car_plate=plate,
         created_at=_utc(fine.created_at),
+        created_by=fine.created_by,
     )
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_core, require_perm
@@ -90,3 +90,15 @@ async def mark_car_maintenance_done(
         raise NotFound(f"ТО типа {mtype} для машины {car_id} не найдено")
     car_state = await session.get(CarState, car_id)
     return _maintenance_dto(item, car_state)
+
+
+@router.delete("/cars/{car_id}/maintenance/{mtype}", status_code=204, response_model=None)
+async def delete_car_maintenance(
+    car_id: int,
+    mtype: str,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("cars")),
+) -> Response:
+    if not await maint_service.delete_item(session, car_id, mtype):
+        raise NotFound(f"ТО типа {mtype} для машины {car_id} не найдено")
+    return Response(status_code=204)

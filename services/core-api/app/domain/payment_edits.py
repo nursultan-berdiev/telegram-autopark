@@ -63,6 +63,9 @@ async def edit_payment(
             payment.applied_amount = None if new == applied else applied
     if "paid_at" in fields:
         payment.paid_at = fields["paid_at"]
+    if "note" in fields:
+        # Комментарий не деньги: applied_amount не трогаем, пересчёт не нужен.
+        payment.note = (fields["note"] or "").strip() or None
     payment.edited_at = now or datetime.now(timezone.utc)
     payment.edited_by = actor
     await session.commit()

@@ -4,6 +4,7 @@ import { useApi } from "../lib/hooks";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import type { Announcement } from "../lib/types";
 import { useCan } from "../lib/auth";
+import { Icon } from "../components/icons";
 
 // Лимит из контракта ANNOUNCEMENT_MAX_TEXT. Telegram меряет длину в UTF-16 code
 // units — ровно то, что считает String.length в JS, поэтому text.length здесь
@@ -49,13 +50,14 @@ export default function Announcements() {
         <div className="actions-row">
           {canSend ? (
             <ActionButton perm="announcements"
+              icon="play"
               label="Разослать"
               confirm="Разослать объявление всем активным водителям?"
               onAction={publish}
               onDone={reload}
             />
           ) : (
-            <button disabled>Разослать</button>
+            <button type="button" className="icon-btn" disabled aria-label="Разослать" title="Разослать"><Icon name="play" /></button>
           )}
         </div>
       </Card>
@@ -72,7 +74,12 @@ export default function Announcements() {
                 {rows.map((a) => (
                   <tr key={a.id}>
                     <td>{fmtDate(a.created_at)}</td>
-                    <td className="wrap">{a.text}</td>
+                    <td className="wrap">
+                      <div className="ann-text">{a.text}</div>
+                      <div className="muted line-sub" title="Уже разослано; исправление — новым объявлением">
+                        <Icon name="lock" size={13} /> уже разослано; исправление — новым объявлением
+                      </div>
+                    </td>
                     <td>{a.recipients}</td>
                     <td className="row-actions">
                       <ActionButton perm="announcements"

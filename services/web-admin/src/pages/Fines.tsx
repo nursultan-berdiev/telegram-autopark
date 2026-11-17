@@ -1,5 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
+import { useNavigate } from "react-router-dom";
+import { NewFine } from "../components/NewFine";
 import { ErrorBox, Loading } from "../components/ui";
 import { CarPhoto } from "../components/CarPhoto";
 import { EmptyState, FilterBar, SearchField, Segmented, ToneChip, matches } from "../components/listing";
@@ -69,6 +71,7 @@ export default function Fines() {
   };
   const fines = useApi<Fine[]>(`/fines?only_unpaid=${show === "unpaid"}&limit=500`);
   const { carById, driverById } = useFleetNames();
+  const nav = useNavigate();
 
   const rows = [...(fines.data ?? [])]
     .filter((f) => matches(q, carById.get(f.car_id)?.plate ?? f.car_plate, f.driver_id != null ? driverById.get(f.driver_id)?.full_name : null))
@@ -82,6 +85,7 @@ export default function Fines() {
         <h1>
           Штрафы {fines.data && <span className="muted dash-count">{fines.data.length}</span>}
         </h1>
+        <NewFine cars={[...carById.values()]} drivers={[...driverById.values()]} onCreated={(f) => nav(`/fines/${f.id}`)} />
       </div>
       <FilterBar>
         <Segmented

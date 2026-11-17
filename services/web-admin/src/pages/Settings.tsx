@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import Periodic from "./Periodic";
+import Rules from "./Rules";
 import Documents from "./Documents";
 import Access from "./Access";
 import { useAuth } from "../lib/auth";
@@ -10,6 +11,7 @@ import { pickTab, withTab } from "../lib/tabs";
 // /periodic и /documents перенаправляют сюда на нужную вкладку.
 const ALL_TABS = [
   { key: "automations", label: "Автоматизации" },
+  { key: "rules", label: "Правила" },
   { key: "documents", label: "Общие документы" },
   { key: "access", label: "Доступ" },
 ] as const;
@@ -41,7 +43,7 @@ export default function Settings() {
         ))}
       </div>
       <div role="tabpanel" id="settings-tabpanel" aria-labelledby={`settings-tab-${tab}`}>
-        {tab === "automations" ? <Periodic /> : tab === "documents" ? <Documents /> : <Access />}
+        {tab === "automations" ? <Periodic /> : tab === "rules" ? <Rules /> : tab === "documents" ? <Documents /> : <Access />}
       </div>
     </>
   );

@@ -114,6 +114,19 @@ async def restart_schedule(session: AsyncSession, driver_id: int, today: date) -
     return schedule
 
 
+async def move_due(session: AsyncSession, driver_id: int, due: date, now: datetime) -> None:
+    """Админ переносит срок (отпуск, машина в ремонте). Раньше сегодняшнего
+    нельзя: это сразу сделало бы водителя должником задним числом."""
+    if not await _active_drivers_with_car(session, driver_id):
+        raise DomainError("фотоконтроль только у работающего водителя с машиной", status_code=409)
+    if due < local_today(now):
+        raise DomainError("срок не может быть раньше сегодняшнего дня", status_code=422)
+    schedule = await _ensure_schedule(session, driver_id, due=due)
+    schedule.next_due_on = due
+    schedule.last_reminded_on = None
+    await session.commit()
+
+
 async def _active_drivers_with_car(
     session: AsyncSession, driver_id: int | None = None
 ) -> list[tuple[Driver, Car]]:

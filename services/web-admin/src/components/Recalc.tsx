@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../lib/api";
+import { Icon } from "./icons";
 import { useCan } from "../lib/auth";
 import { money } from "../lib/carStatus";
 import { whenText } from "../lib/dates";
@@ -59,12 +60,12 @@ export function RecalcPanel({ driverId, pending, onDone }: { driverId: number; p
   return (
     <div className="recalc-banner" role="alert">
       <div>
-        <b>{pending === 1 ? "Исправленная оплата ещё не пересчитана" : `Исправленных оплат не пересчитано: ${pending}`}</b>
+        <b>{pending === 1 ? "Сумма исправлена, но график ещё не пересчитан — нажмите «Пересчитать»" : `Исправленных оплат не пересчитано: ${pending}`}</b>
         <div className="line-sub">График водителя, просрочка и решение по блокировке двигателя пока считаются по старой сумме.</div>
       </div>
       {can ? (
-        <button type="button" className="active" disabled={busy} onClick={run}>
-          {busy ? "Пересчитываю…" : "Пересчитать"}
+        <button type="button" className="active btn-with-icon" disabled={busy} onClick={run} title="Применить правку к графику, просрочке и блокировке">
+          <Icon name="refresh" size={16} /> {busy ? "Пересчитываю…" : "Пересчитать"}
         </button>
       ) : (
         <span className="muted line-sub">Пересчитать может пользователь с правом «Оплаты и графики».</span>

@@ -2,21 +2,20 @@ import { Link, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { fineTitle, payNow } from "../lib/fines";
 import { RecalcPanel } from "../components/Recalc";
-import { EditTools, Field, InlineError, Locked, useInline } from "../components/Inline";
-import { useCan } from "../lib/auth";
 import { ToneChip } from "../components/listing";
 import { PaymentSum, paymentState } from "./Payments";
 import { api } from "../lib/api";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
-import { CarPhoto, DriverSelfie, ToneLine } from "../components/CarPhoto";
+import { CarPhoto } from "../components/CarPhoto";
 import { MediaImage } from "../components/Media";
 import Collapsible from "../components/Collapsible";
-import ScheduleForm from "../components/driver/ScheduleForm";
+import { Identity, License, Passport } from "../components/driver/Profile";
+import { PaymentCard, PhotoCard } from "../components/driver/Payment";
+import { Icon } from "../components/icons";
 import { INSPECTION_ANGLES } from "../lib/inspection";
-import { inspectionDue, lastInspection, lastPayment, money, paymentDue, shortDate } from "../lib/carStatus";
+import { money, shortDate } from "../lib/carStatus";
 import type {
   CarOverview,
-  Driver,
   DriverOverview,
   DriverWithStats,
   Fine,
@@ -108,54 +107,6 @@ function BotMessages({ tgUserId }: { tgUserId: number }) {
   );
 }
 
-// Карточка с фото: ФИО, телефон и ИНН правятся прямо в ней.
-function DriverIdentity({ drv, driver, onSaved }: { drv: DriverOverview; driver: Driver | null; onSaved: () => void }) {
-  const can = useCan("drivers");
-  const ed = useInline({ full_name: drv.full_name, phone: driver?.phone ?? "", inn: driver?.inn ?? "" }, async (changed) => {
-    await api.patch(`/drivers/${drv.id}`, changed);
-    onSaved();
-  });
-  return (
-    <Card title="Личные данные" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить данные водителя" />}>
-      <div className="driver-id">
-        <div className="driver-selfie">
-          <DriverSelfie id={drv.id} name={drv.full_name} hasSelfie={drv.has_selfie} />
-        </div>
-        <dl className="facts-list">
-          {ed.editing && (
-            <>
-              <dt>ФИО</dt>
-              <dd>
-                <Field ed={ed} name="full_name" view={drv.full_name} placeholder="ФИО" autoFocus />
-              </dd>
-            </>
-          )}
-          <dt>Телефон</dt>
-          <dd>
-            <Field ed={ed} name="phone" placeholder="Телефон" view={drv.phone ? <a href={`tel:${drv.phone}`}>{drv.phone}</a> : "—"} />
-          </dd>
-          <dt>ИНН</dt>
-          <dd>
-            <Field ed={ed} name="inn" placeholder="ИНН" view={driver?.inn || "—"} />
-          </dd>
-          <dt>Telegram ID</dt>
-          <dd>
-            <Locked ed={ed} reason="Это личность водителя в боте — не меняется">
-              {driver?.tg_user_id ?? "—"}
-            </Locked>
-          </dd>
-          <dt>В парке</dt>
-          <dd>
-            с {fmtDate(drv.hired_at)}
-            {drv.fired_at && <div className="tone-muted line-sub">уволен {fmtDate(drv.fired_at)}</div>}
-          </dd>
-        </dl>
-      </div>
-      <InlineError ed={ed} />
-    </Card>
-  );
-}
-
 export default function DriverDetail() {
   const { id } = useParams();
   const detail = useApi<DriverWithStats>(`/drivers/${id}`);
@@ -174,7 +125,6 @@ export default function DriverDetail() {
     detail.reload();
     overview.reload();
   };
-  const canPayments = useCan("payments");
 
   return (
     <>
@@ -207,8 +157,14 @@ export default function DriverDetail() {
 
             <div className="car-layout">
               <div className="car-col">
-                <DriverIdentity drv={drv} driver={detail.data?.driver ?? null} onSaved={reload} />
-                <Card title="Машина">
+                {detail.data && (
+                  <>
+                    <Identity drv={drv} driver={detail.data.driver} onSaved={reload} />
+                    <Passport driver={detail.data.driver} onSaved={reload} />
+                    <License driver={detail.data.driver} onSaved={reload} />
+                  </>
+                )}
+                <Card title="Машина" actions={<span className="lock-mark" title="Машина закрепляется приглашением и освобождается увольнением. Пересадка на другую машину — отдельный сценарий (блокировки), пока через увольнение и новое приглашение."><Icon name="lock" size={14} /></span>}>
                   {drv.car_id ? (
                     <Link to={`/cars/${drv.car_id}`} className="driver-car">
                       <span className="driver-car-photo">
@@ -229,48 +185,11 @@ export default function DriverDetail() {
               </div>
 
               <div className="car-col">
-                <Card title="Оплата">
-                  <dl className="facts-list">
-                    <dt>График</dt>
-                    <dd>
-                      {drv.schedule_amount ? (
-                        `${money(drv.schedule_amount)} · ${drv.schedule_period}`
-                      ) : (
-                        <span className="tone-muted">не задан</span>
-                      )}
-                    </dd>
-                    {drv.schedule_amount && (
-                      <>
-                        <dt>Состояние</dt>
-                        <dd>
-                          <ToneLine line={drv.active ? paymentDue({ ...drv, driver_id: drv.id }) : { text: "уволен", tone: "muted" }} />
-                        </dd>
-                      </>
-                    )}
-                    <dt>Последняя</dt>
-                    <dd>
-                      <ToneLine line={lastPayment(drv)} />
-                    </dd>
-                    <dt>Всего</dt>
-                    <dd>
-                      {money(drv.total_paid)}
-                      <span className="muted"> · оплат: {drv.payments_count}</span>
-                    </dd>
-                  </dl>
-                </Card>
-                <Card title="Фотоконтроль">
-                  <dl className="facts-list">
-                    <dt>Последний</dt>
-                    <dd>
-                      <ToneLine line={lastInspection(drv)} />
-                    </dd>
-                    <dt>Следующий</dt>
-                    <dd>
-                      <ToneLine
-                        line={inspectionDue({ ...drv, driver_id: drv.car_id ? drv.id : null }, undefined, drv.active ? "нет машины" : "уволен")}
-                      />
-                    </dd>
-                  </dl>
+                <PaymentCard drv={drv} schedule={schedule.data} onSaved={() => {
+                  schedule.reload();
+                  overview.reload();
+                }} />
+                <PhotoCard drv={drv} onSaved={reload}>
                   {latest && (
                     <Link to={`/photo-inspections/${latest.id}`} className="insp-strip" title="Открыть альбом последнего осмотра">
                       {INSPECTION_ANGLES.filter((a) => latest[a.field]).map((a) => (
@@ -291,7 +210,7 @@ export default function DriverDetail() {
                       ))}
                     </div>
                   )}
-                </Card>
+                </PhotoCard>
               </div>
             </div>
 
@@ -302,22 +221,6 @@ export default function DriverDetail() {
               <Collapsible title={`История оплат · ${drv.payments_count}`}>
                 <PaymentsList driverId={drv.id} />
               </Collapsible>
-              {drv.active && canPayments && (
-                <Collapsible title="Изменить график платежей">
-                  <Async loading={schedule.loading} error={schedule.error} data={schedule.data}>
-                    {(s) => (
-                      <ScheduleForm
-                        driverId={id!}
-                        current={s.schedule}
-                        onSaved={() => {
-                          schedule.reload();
-                          overview.reload();
-                        }}
-                      />
-                    )}
-                  </Async>
-                </Collapsible>
-              )}
               {detail.data && (
                 <Collapsible title="Сообщения от бота">
                   <BotMessages tgUserId={detail.data.driver.tg_user_id} />

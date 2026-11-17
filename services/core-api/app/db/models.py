@@ -70,6 +70,16 @@ class Car(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Паспорт машины (0031). Всё необязательное: у старых машин пусто.
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    vin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sts_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    registered_owner: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    fuel_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    transmission: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    osago_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     driver: Mapped["Driver | None"] = relationship(
         back_populates="car", uselist=False
@@ -111,6 +121,20 @@ class Driver(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Анкета водителя (0031): паспорт, удостоверение, контакты. Необязательно —
+    # регистрация в боте по-прежнему просит только ФИО, телефон и ИНН.
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    emergency_contact: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    passport_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    passport_issued_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    passport_issued_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    passport_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_categories: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_issued_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     car: Mapped["Car | None"] = relationship(back_populates="driver")
     schedule: Mapped["PaymentSchedule | None"] = relationship(
@@ -213,6 +237,7 @@ class Payment(Base):
     applied_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     edited_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)  # зачем правили (0031)
 
     driver: Mapped["Driver"] = relationship(back_populates="payments")
 

@@ -64,6 +64,24 @@ async def get_document(session: AsyncSession, document_id: int) -> Document | No
     return await session.get(Document, document_id)
 
 
+async def rename_document(
+    session: AsyncSession, document_id: int, title: str
+) -> Document | None:
+    """Правится только название: файл живёт в Telegram и меняется загрузкой через бота."""
+    document = await session.get(Document, document_id)
+    if document is None:
+        return None
+    name = title.strip()
+    if not name:
+        raise Validation("пустое название документа")
+    if len(name) > DOCUMENT_MAX_TITLE:
+        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    document.title = name
+    await session.commit()
+    await session.refresh(document)
+    return document
+
+
 async def delete_document(session: AsyncSession, document_id: int) -> bool:
     """True — документ был и удалён (иначе роутер отдаст 404)."""
     document = await session.get(Document, document_id)

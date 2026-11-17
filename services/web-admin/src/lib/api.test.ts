@@ -25,6 +25,18 @@ describe("api: слияние заголовков", () => {
     expect(headers["Content-Type"]).toBe("application/json");
   });
 
+  it("upload шлёт файл формой, без своего Content-Type и с CSRF-заголовком", async () => {
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "car.jpg", { type: "image/jpeg" });
+    await api.upload("/cars/1/photo", file);
+    const [url, init] = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
+    const headers = init.headers as Record<string, string>;
+    expect(url).toBe("/api/cars/1/photo");
+    expect(init.method).toBe("PUT");
+    expect(headers["X-Requested-With"]).toBe("fleet-admin");
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect((init.body as FormData).get("file")).toBeInstanceOf(File);
+  });
+
   it("POST без тела НЕ ставит Content-Type", async () => {
     await api.post("/web-logout");
     const init = (fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0][1];

@@ -39,6 +39,7 @@ class FineDTO(DTO):
     # Заполняется только там, где список идёт по нескольким машинам.
     car_plate: str | None = None
     created_at: datetime | None = None
+    created_by: int | None = None
 
 
 class FineLiveDTO(DTO):
@@ -94,6 +95,12 @@ class FineUpdate(DTO):
     violation_title: str | None = None
     place: str | None = None
     external_ref: str | None = Field(default=None, max_length=64)
+    # Ручному штрафу: код оплаты, когда вручили, до какого числа скидка, как выявлен.
+    currency: str | None = Field(default=None, max_length=8)
+    payment_code: str | None = Field(default=None, max_length=32)
+    delivery_date: date | None = None
+    discount_until: date | None = None
+    protocol_kind: str | None = Field(default=None, max_length=16)
 
 
 class FineImportItem(DTO):

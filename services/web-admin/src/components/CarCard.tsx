@@ -8,7 +8,7 @@ export default function CarCard({ c }: { c: CarOverview }) {
   return (
     <article className="car-card">
       <Link to={`/cars/${c.id}`} className="car-photo" tabIndex={-1}>
-        <CarPhoto id={c.id} plate={c.plate} hasPhoto={c.has_photo} />
+        <CarPhoto id={c.id} plate={c.plate} hasPhoto={c.has_photo} rev={c.photo_rev} />
       </Link>
       <div className="car-body">
         <div className="car-head">

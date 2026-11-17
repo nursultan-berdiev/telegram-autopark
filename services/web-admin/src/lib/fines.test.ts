@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discountLine, fineTitle, fullIfDiscounted, payNow } from "./fines";
+import { buildFineCreate, discountLine, fineTitle, fullIfDiscounted, payNow } from "./fines";
 
 const NOW = new Date(2026, 10, 15, 12, 0);
 const base = { amount: "1000", amount_to_pay: "300", discount_until: "2026-11-20", status: "unpaid" };
@@ -34,5 +34,27 @@ describe("суммы штрафа", () => {
   it("название — нарушение, иначе статья", () => {
     expect(fineTitle({ violation_title: null, article: "Ст. 188" })).toBe("Ст. 188");
     expect(fineTitle({ violation_title: null, article: null })).toBe("Нарушение ПДД");
+  });
+});
+
+describe("новый ручной штраф", () => {
+  const empty = { driver_id: "", amount: "", issued_at: "", external_ref: "", note: "" };
+
+  it("берёт только заполненное, сумму приводит к точке", () => {
+    expect(buildFineCreate({ ...empty, amount: "1 500,5", external_ref: " ПС-1 ", driver_id: "7" })).toEqual({
+      amount: "1500.5",
+      driver_id: 7,
+      external_ref: "ПС-1",
+    });
+  });
+
+  it("дата уходит в ISO", () => {
+    const body = buildFineCreate({ ...empty, amount: "100", issued_at: "2026-11-15T10:30" });
+    expect(new Date(body.issued_at as string).getHours()).toBe(10);
+  });
+
+  it("без суммы или с мусором — понятная ошибка", () => {
+    expect(() => buildFineCreate(empty)).toThrow("Сумма");
+    expect(() => buildFineCreate({ ...empty, amount: "abc" })).toThrow("Сумма");
   });
 });

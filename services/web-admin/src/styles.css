@@ -358,7 +358,8 @@ a.chip:hover { text-decoration: none; border-color: var(--brand); }
 .gallery-thumb.on { border-color: var(--brand); }
 .gallery-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-.facts-list { display: grid; grid-template-columns: 104px 1fr; gap: 9px 12px; margin: 0; }
+.facts-list { display: grid; grid-template-columns: 128px 1fr; gap: 9px 12px; margin: 0; }
+.facts-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .facts-list dt { color: var(--muted); }
 .facts-list dd { margin: 0; min-width: 0; font-weight: 600; }
 .facts-list .line-sub { font-weight: 500; }
@@ -972,3 +973,37 @@ tr.editing td { background: var(--brand-soft); }
   .dt tbody tr.row-warn { border-left: 3px solid var(--amber); }
   .access-when { margin-left: 0; width: 100%; }
 }
+
+/* штрафы и оплаты: правка на месте */
+.new-fine { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--brand); border-radius: 10px; background: var(--brand-soft); }
+.new-fine-fields { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 420px; }
+.new-fine-fields .inline-input { flex: 1 1 180px; width: auto; }
+.new-fine .inline-err { flex-basis: 100%; }
+.tab-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.btn-with-icon { display: inline-flex; align-items: center; gap: 6px; }
+
+/* настройки, трекер, ТО: правка на месте */
+.rule-params { display: flex; flex-direction: column; gap: 4px; }
+.rule-params label { display: flex; flex-direction: column; font-size: 12px; }
+.period-edit { display: flex; flex-direction: column; gap: 4px; }
+a.icon-btn { text-decoration: none; }
+.ann-text { white-space: pre-wrap; }
+.doc.editing .doc-title { max-width: 420px; }
+
+/* водитель и машина: анкета, замена фото */
+.photo-swap { position: relative; }
+.photo-swap.drop { outline: 2px dashed var(--brand); outline-offset: 3px; border-radius: 12px; }
+/* Значок замены всегда виден — иначе неочевидно, что фото меняется. */
+.photo-swap-btn { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.photo-swap-btn .icon-btn { background: var(--overlay); color: var(--on-brand); }
+.photo-swap-btn .icon-btn:hover:not(:disabled) { background: var(--brand); color: var(--on-brand); }
+.photo-swap-busy {
+  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 70%, transparent); font-weight: 600;
+}
+.photo-swap-err {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; padding: 5px 9px; border-radius: 8px;
+  background: var(--panel); color: var(--danger); font-size: 13px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.pre-line { white-space: pre-line; }
+.card-actions .lock-mark { cursor: help; margin: 0 6px; }

@@ -5,7 +5,8 @@ import { useApi } from "../lib/hooks";
 import { ActionButton, Card, ErrorBox, Loading } from "../components/ui";
 import { CarPhoto, DriverSelfie } from "../components/CarPhoto";
 import { ToneChip } from "../components/listing";
-import { EditTools, Field, InlineError, Locked, toLocalInput, useInline } from "../components/Inline";
+import { EditTools, Field, InlineError, Row, toLocalInput, useInline } from "../components/Inline";
+import { optionLabel, toPatch, withEmpty } from "../lib/fields";
 import { useCan } from "../lib/auth";
 import { money } from "../lib/carStatus";
 import { dayText, whenText } from "../lib/dates";
@@ -147,10 +148,10 @@ function MoneyBlock({ f, onChanged, onDeleted }: { f: Fine; onChanged: () => voi
 }
 
 // «Нарушение»: что, где, когда — правится на месте; у штрафа из tolom.kg — только примечание.
-function ViolationBlock({ f, live, onSaved }: { f: Fine; live: FineLive | null; onSaved: () => void }) {
+function ViolationBlock({ f, live, car, onSaved }: { f: Fine; live: FineLive | null; car?: CarOverview; onSaved: () => void }) {
   const can = useCan("fines");
   const synced = SYNCED.includes(f.source);
-  const reason = lockReason(f);
+  const reason = synced ? lockReason(f) : undefined;
   const listed = live?.state === "listed" ? live : null;
   const place = f.place ?? listed?.place ?? null;
   const article = f.article ?? listed?.article ?? null;
@@ -163,79 +164,47 @@ function ViolationBlock({ f, live, onSaved }: { f: Fine; live: FineLive | null; 
       issued_at: toLocalInput(f.issued_at),
       place: f.place ?? "",
       external_ref: f.external_ref ?? "",
+      payment_code: f.payment_code ?? "",
+      protocol_kind: f.protocol_kind ?? "",
+      delivery_date: f.delivery_date ?? "",
+      discount_until: f.discount_until ?? "",
+      currency: f.currency ?? "",
       note: f.note ?? "",
     },
     async (changed) => {
-      const body: Record<string, unknown> = { ...changed };
-      if ("issued_at" in changed) body.issued_at = new Date(changed.issued_at).toISOString();
+      const body: Record<string, unknown> = toPatch(changed);
+      if ("issued_at" in changed) body.issued_at = changed.issued_at ? new Date(changed.issued_at).toISOString() : null;
       await api.patch(`/fines/${f.id}`, body);
       onSaved();
     },
   );
-  // Поле сервиса: у tolom.kg в режиме правки — с замком, у ручного — ввод.
-  const cell = (name: string, view: React.ReactNode, type?: "datetime-local" | "textarea") =>
-    synced ? (
-      <Locked ed={ed} reason={reason}>
-        {view}
-      </Locked>
-    ) : (
-      <Field ed={ed} name={name} view={view} type={type} />
-    );
+  const kinds = withEmpty(Object.entries(PROTOCOL_KIND).map(([value, label]) => ({ value, label })));
+  const plate = car?.plate ?? f.car_plate ?? `машина ${f.car_id}`;
   return (
     <Card title="Нарушение" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить нарушение" />}>
       <dl className="facts-list fine-facts">
-        <dt>Что</dt>
-        <dd>{cell("violation_title", <>{what ?? "—"}{!f.violation_title && what && fromLive}</>)}</dd>
-        {(article || ed.editing) && (
-          <>
-            <dt>Статья</dt>
-            <dd>{cell("article", <>{article ?? "—"}{!f.article && article && fromLive}</>)}</dd>
-          </>
-        )}
-        <dt>Когда</dt>
-        <dd>{cell("issued_at", whenText(f.issued_at), "datetime-local")}</dd>
-        <dt>Где</dt>
-        <dd>{cell("place", <>{place ?? <span className="muted">место не указано</span>}{!f.place && place && fromLive}</>)}</dd>
-        {f.protocol_kind && (
-          <>
-            <dt>Как выявлено</dt>
-            <dd>{PROTOCOL_KIND[f.protocol_kind] ?? f.protocol_kind}</dd>
-          </>
-        )}
-        {(f.source !== "manual" || ed.editing) && (
-          <>
-            <dt>Постановление</dt>
-            <dd>{cell("external_ref", f.external_ref ?? "—")}</dd>
-          </>
-        )}
-        {f.payment_code && (
-          <>
-            <dt>Код оплаты</dt>
-            <dd>{f.payment_code}</dd>
-          </>
-        )}
-        {(f.delivery_date || f.source === "tolom") && (
-          <>
-            <dt>Вручено</dt>
-            <dd>{f.delivery_date ? dayText(f.delivery_date) : "ещё не вручено"}</dd>
-          </>
-        )}
-        <dt>Источник</dt>
-        <dd>{FINE_SOURCE[f.source] ?? f.source}</dd>
-        {f.last_seen_at && (
-          <>
-            <dt>Сверка</dt>
-            <dd>последний раз видели {whenText(f.last_seen_at)}</dd>
-          </>
-        )}
-        {(f.note || ed.editing) && (
-          <>
-            <dt>Примечание</dt>
-            <dd>
-              <Field ed={ed} name="note" type="textarea" view={f.note} placeholder="Например: водитель признал, оплатит до пятницы" />
-            </dd>
-          </>
-        )}
+        <Row ed={ed} label="Что" name="violation_title" lock={reason} view={<>{what}{!f.violation_title && what && fromLive}</>} />
+        <Row ed={ed} label="Статья" name="article" lock={reason} view={<>{article}{!f.article && article && fromLive}</>} />
+        <Row ed={ed} label="Когда" name="issued_at" type="datetime-local" lock={reason} view={whenText(f.issued_at)} />
+        <Row ed={ed} label="Где" name="place" lock={reason} view={<>{place}{!f.place && place && fromLive}</>} />
+        <Row ed={ed} label="Как выявлено" name="protocol_kind" type="select" options={kinds} lock={reason} view={optionLabel(kinds, f.protocol_kind)} />
+        <Row ed={ed} label="Постановление" name="external_ref" lock={reason} view={f.external_ref} />
+        <Row ed={ed} label="Код оплаты" name="payment_code" lock={reason} view={f.payment_code} />
+        <Row ed={ed} label="Вручено" name="delivery_date" type="date" lock={reason} view={f.delivery_date ? dayText(f.delivery_date) : f.source === "tolom" ? "ещё не вручено" : null} />
+        <Row ed={ed} label="Скидка до" name="discount_until" type="date" lock={reason} view={f.discount_until ? dayText(f.discount_until) : null} />
+        <Row ed={ed} label="Скидка, дней осталось" lock="Считает сервис от даты вручения" view={f.discount_days_left != null ? `${f.discount_days_left} дн.` : null} />
+        <Row ed={ed} label="Валюта" name="currency" lock={reason} view={f.currency} />
+        <Row ed={ed} label="Машина" lock="Штраф выписан на номер машины — перенос на другую не поддерживается" view={plate} />
+        <Row ed={ed} label="Источник" lock="Задаётся при заведении штрафа" view={FINE_SOURCE[f.source] ?? f.source} />
+        <Row ed={ed} label="Сверка" lock="Время ставит плановая проверка" view={f.last_seen_at ? `последний раз видели ${whenText(f.last_seen_at)}${f.last_seen_source ? ` · ${FINE_SOURCE[f.last_seen_source] ?? f.last_seen_source}` : ""}` : null} />
+        <Row ed={ed} label="Заведён" lock="Служебная дата" view={f.created_at ? `${whenText(f.created_at)}${f.created_by ? ` · tg ${f.created_by}` : ""}` : null} />
+        <Row
+          ed={ed}
+          label="Оплачен"
+          lock="Меняется действием «Отметить оплаченным»"
+          view={f.status === "paid" ? `${whenText(f.paid_at)}${f.paid_by ? ` · ${paidByText(f.paid_by)}` : ""}` : "нет"}
+        />
+        <Row ed={ed} label="Примечание" name="note" type="textarea" placeholder="Например: водитель признал, оплатит до пятницы" view={f.note} />
       </dl>
       {ed.editing && synced && <p className="muted hint inline-hint">Штраф пришёл из tolom.kg: здесь правится только примечание, остальное ведёт сервис.</p>}
       <InlineError ed={ed} />
@@ -350,7 +319,7 @@ export default function FineDetail() {
         </div>
         <div className="fine-col">
           <MoneyBlock f={f} onChanged={fine.reload} onDeleted={() => nav("/fines", { replace: true })} />
-          <ViolationBlock f={f} live={live.data} onSaved={fine.reload} />
+          <ViolationBlock f={f} live={live.data} car={car} onSaved={fine.reload} />
           <LiveBlock f={f} live={live} ourModel={car?.model ?? null} />
         </div>
       </div>

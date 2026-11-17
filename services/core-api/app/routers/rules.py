@@ -9,6 +9,7 @@ from app.auth import require_core, require_perm
 from app.db.models import Rule, RuleType
 from app.db.session import get_session
 from app.errors import DomainError, NotFound
+from app.rules.evaluators import validate_params
 from contracts import RuleDTO, RuleUpsert
 
 router = APIRouter()
@@ -19,6 +20,14 @@ def _rule_type(value: str) -> RuleType:
         return RuleType(value)
     except ValueError as exc:
         raise DomainError(f"неизвестный тип правила: {value}", status_code=422) from exc
+
+
+def _checked_type(payload: RuleUpsert) -> RuleType:
+    rule_type = _rule_type(payload.type)
+    error = validate_params(rule_type.value, payload.params)
+    if error:
+        raise DomainError(error, status_code=422)
+    return rule_type
 
 
 @router.get("", response_model=list[RuleDTO])
@@ -37,7 +46,7 @@ async def create_rule(
 ) -> RuleDTO:
     rule = Rule(
         car_id=payload.car_id,
-        type=_rule_type(payload.type),
+        type=_checked_type(payload),
         params=payload.params,
         enabled=payload.enabled,
         severity=payload.severity,
@@ -59,7 +68,7 @@ async def update_rule(
     if rule is None:
         raise NotFound("правило не найдено")
     rule.car_id = payload.car_id
-    rule.type = _rule_type(payload.type)
+    rule.type = _checked_type(payload)
     rule.params = payload.params
     rule.enabled = payload.enabled
     rule.severity = payload.severity

@@ -15,10 +15,10 @@ function PhotoStub({ plate }: { plate: string }) {
 }
 
 // Фото машины или заглушка; растягивается на контейнер (position: relative).
-export function CarPhoto({ id, plate, hasPhoto }: { id: number; plate: string; hasPhoto: boolean }) {
+export function CarPhoto({ id, plate, hasPhoto, rev }: { id: number; plate: string; hasPhoto: boolean; rev?: string | null }) {
   if (!hasPhoto) return <PhotoStub plate={plate} />;
   return (
-    <MediaImage kind="car-photo" refId={id} alt={`Фото ${plate}`} className="car-photo-img" fallback={<PhotoStub plate={plate} />} />
+    <MediaImage kind="car-photo" refId={id} rev={rev} alt={`Фото ${plate}`} className="car-photo-img" fallback={<PhotoStub plate={plate} />} />
   );
 }
 
@@ -41,9 +41,9 @@ function SelfieStub({ name }: { name: string }) {
 }
 
 // Селфи водителя или заглушка; растягивается на контейнер (position: relative).
-export function DriverSelfie({ id, name, hasSelfie }: { id: number; name: string; hasSelfie: boolean }) {
+export function DriverSelfie({ id, name, hasSelfie, rev }: { id: number; name: string; hasSelfie: boolean; rev?: string | null }) {
   if (!hasSelfie) return <SelfieStub name={name} />;
   return (
-    <MediaImage kind="driver-selfie" refId={id} alt={`Селфи ${name}`} className="car-photo-img selfie-img" fallback={<SelfieStub name={name} />} />
+    <MediaImage kind="driver-selfie" refId={id} rev={rev} alt={`Селфи ${name}`} className="car-photo-img selfie-img" fallback={<SelfieStub name={name} />} />
   );
 }

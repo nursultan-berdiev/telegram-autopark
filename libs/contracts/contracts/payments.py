@@ -24,6 +24,8 @@ class PaymentDTO(DTO):
     needs_recalc: bool = False
     edited_at: datetime | None = None
     edited_by: int | None = None
+    # Зачем правили; на график не влияет.
+    note: str | None = None
 
 
 class CarPaymentDTO(PaymentDTO):
@@ -82,6 +84,7 @@ class PaymentUpdate(DTO):
 
     amount: Decimal | None = None
     paid_at: datetime | None = None
+    note: str | None = None
 
 
 class RecalcResultDTO(DTO):

@@ -127,3 +127,33 @@ EVALUATORS = {
     "fines_count": fines_count,
     "maintenance_km": maintenance_km,
 }
+
+
+# Ключ → (целое ли, минимум). Тот же разбор, что в эвалуаторах выше: мусор в
+# params иначе ронял бы обход правил (int("abc")) для всего парка сразу.
+PARAM_RULES: dict[str, dict[str, tuple[bool, int]]] = {
+    "overdue_payment": {"min_days": (True, 1), "min_debt": (False, 0)},
+    "fines_count": {"count": (True, 1), "window_days": (True, 1)},
+    "maintenance_km": {"grace_km": (False, 0)},
+}
+
+
+def validate_params(rule_type: str, params: dict) -> str | None:
+    """Текст ошибки или None. Неизвестные ключи не трогаем — они не читаются."""
+    for key, (integer, minimum) in PARAM_RULES.get(rule_type, {}).items():
+        value = params.get(key)
+        if value is None or value == "":
+            continue
+        if isinstance(value, bool):
+            return f"параметр {key}: нужно число"
+        try:
+            number = Decimal(str(value))
+        except Exception:  # noqa: BLE001 — любой нечисловой ввод
+            return f"параметр {key}: нужно число"
+        if not number.is_finite():
+            return f"параметр {key}: нужно число"
+        if integer and number != number.to_integral_value():
+            return f"параметр {key}: нужно целое число"
+        if number < minimum:
+            return f"параметр {key}: не меньше {minimum}"
+    return None

@@ -7,6 +7,7 @@ export function MediaImage({
   kind,
   refId,
   angle,
+  rev,
   alt,
   className,
   fallback,
@@ -14,11 +15,17 @@ export function MediaImage({
   kind: "car-photo" | "driver-selfie" | "document" | "inspection" | "payment-receipt";
   refId: number | string;
   angle?: string;
+  // Метка версии файла: после замены фото адрес меняется и кэш браузера не мешает.
+  rev?: string | null;
   alt: string;
   className?: string;
   fallback?: ReactNode;
 }) {
-  const src = `/api/media/${kind}/${refId}${angle ? `?angle=${encodeURIComponent(angle)}` : ""}`;
+  const params = new URLSearchParams();
+  if (angle) params.set("angle", angle);
+  if (rev) params.set("v", rev);
+  const query = params.toString();
+  const src = `/api/media/${kind}/${refId}${query ? `?${query}` : ""}`;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) return <>{fallback ?? null}</>;
   return (

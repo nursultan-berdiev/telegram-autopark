@@ -60,4 +60,10 @@ export const api = {
   put: <T>(path: string, data?: unknown) => withBody<T>("PUT", path, data),
   patch: <T>(path: string, data?: unknown) => withBody<T>("PATCH", path, data),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  // Файл формой: Content-Type с границей multipart браузер ставит сам.
+  upload: <T>(path: string, file: File, method = "PUT") => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<T>(path, { method, body: form });
+  },
 };

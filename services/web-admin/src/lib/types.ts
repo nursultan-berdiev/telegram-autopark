@@ -39,6 +39,16 @@ export interface Car {
   driver_id: number | null;
   driver_name: string | null;
   created_at: string | null;
+  photo_rev: string | null;
+  year: number | null;
+  color: string | null;
+  vin: string | null;
+  sts_number: string | null;
+  registered_owner: string | null;
+  fuel_type: string | null;
+  transmission: string | null;
+  osago_until: string | null;
+  note: string | null;
 }
 
 // GET /cars/overview — карточка машины на главной (contracts.CarOverviewDTO).
@@ -48,6 +58,7 @@ export interface CarOverview {
   model: string | null;
   status: string;
   has_photo: boolean;
+  photo_rev: string | null;
   driver_id: number | null;
   driver_name: string | null;
   last_payment_at: string | null;
@@ -84,6 +95,7 @@ export interface DriverOverview {
   full_name: string;
   phone: string | null;
   has_selfie: boolean;
+  selfie_rev: string | null;
   active: boolean;
   hired_at: string | null;
   fired_at: string | null;
@@ -119,6 +131,7 @@ export interface Payment {
   needs_recalc: boolean; // правка суммы ждёт «Пересчитать»
   edited_at: string | null;
   edited_by: number | null;
+  note: string | null; // зачем правили
 }
 
 // GET /payments, /payments/{id} — раздел «Оплаты» (contracts.PaymentAdminDTO).
@@ -182,6 +195,19 @@ export interface Driver {
   active: boolean;
   fired_at: string | null;
   created_at: string | null;
+  selfie_rev: string | null;
+  birth_date: string | null;
+  address: string | null;
+  emergency_contact: string | null;
+  passport_number: string | null;
+  passport_issued_by: string | null;
+  passport_issued_on: string | null;
+  passport_expires_on: string | null;
+  license_number: string | null;
+  license_categories: string | null;
+  license_issued_on: string | null;
+  license_expires_on: string | null;
+  note: string | null;
 }
 
 export interface DriverStats {
@@ -227,6 +253,7 @@ export interface CarState {
   speed_knots: number | null;
   ignition: boolean | null;
   motion: boolean | null;
+  odometer_km: string | null; // Decimal строкой
   engine_blocked: boolean;
   last_command: string | null;
   online: boolean;
@@ -305,6 +332,8 @@ export interface Fine {
   note: string | null;
   car_plate: string | null;
   created_at: string | null;
+  created_by: number | null; // tg id админа, заведшего ручной штраф
+  currency: string | null;
 }
 
 // GET /fines/{id}/live — штраф глазами tolom.kg сейчас (contracts.FineLiveDTO).
@@ -436,6 +465,7 @@ export interface Document {
   id: number;
   car_id: number | null;
   title: string;
+  file_id: string;
   file_kind: string;
   file_name: string | null;
   file_size: number | null;
@@ -485,4 +515,14 @@ export interface AssistantTurn {
 // Соответствует AssistantAnswer (libs/contracts/contracts/reports.py).
 export interface AssistantAnswer {
   answer: string;
+}
+
+// Соответствует RuleDTO (libs/contracts/contracts/alerts.py).
+export interface Rule {
+  id: number;
+  car_id: number | null;
+  type: string;
+  params: Record<string, unknown>;
+  enabled: boolean;
+  severity: string;
 }

@@ -60,6 +60,7 @@ def _payment_fields(payment: Payment) -> dict[str, object]:
         "needs_recalc": payment.applied_amount is not None,
         "edited_at": _utc(payment.edited_at),
         "edited_by": payment.edited_by,
+        "note": payment.note,
     }
 
 

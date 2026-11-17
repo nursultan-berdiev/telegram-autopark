@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,8 @@ from app.domain import edits
 from app.domain import schedules as schedules_service
 from app.domain import invitations as invitations_service
 from app.errors import Conflict, NotFound
+from app.routers._dto import DRIVER_PROFILE_FIELDS, file_rev
+from app.routers.media import store_photo
 from contracts import (
     DriverDTO,
     DriverOverviewDTO,
@@ -57,6 +59,8 @@ def _driver_dto(driver: Driver, car_plate: str | None = None) -> DriverDTO:
         active=driver.active,
         fired_at=_utc(driver.fired_at),
         created_at=_utc(driver.created_at),
+        selfie_rev=file_rev(driver.selfie_file_id),
+        **{key: getattr(driver, key) for key in DRIVER_PROFILE_FIELDS},
     )
 
 
@@ -79,6 +83,7 @@ def _overview_dto(card: driver_overview.DriverCard) -> DriverOverviewDTO:
         full_name=d.full_name,
         phone=d.phone,
         has_selfie=bool(d.selfie_file_id),
+        selfie_rev=file_rev(d.selfie_file_id),
         active=d.active,
         hired_at=_utc(d.created_at),
         fired_at=_utc(d.fired_at),
@@ -181,6 +186,25 @@ async def update_driver(
     if driver is None:
         raise NotFound(f"водитель {driver_id} не найден")
     driver = await edits.update_driver(session, driver, payload.model_dump(exclude_unset=True))
+    car = await cars_service.get_car(session, driver.car_id) if driver.car_id else None
+    return _driver_dto(driver, car.plate if car else None)
+
+
+@router.put("/{driver_id}/selfie", response_model=DriverDTO)
+async def replace_selfie(
+    driver_id: int,
+    file: UploadFile,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("drivers")),
+) -> DriverDTO:
+    """Замена фото водителя из веб-админки (при регистрации его присылают боту)."""
+    driver = await drivers_service.get_driver(session, driver_id)
+    if driver is None:
+        raise NotFound(f"водитель {driver_id} не найден")
+    driver.selfie_file_id = await store_photo(file)
+    driver.selfie_path = None
+    await session.commit()
+    await session.refresh(driver)
     car = await cars_service.get_car(session, driver.car_id) if driver.car_id else None
     return _driver_dto(driver, car.plate if car else None)
 

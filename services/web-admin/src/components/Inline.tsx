@@ -67,7 +67,7 @@ export function EditTools({ ed, can = true, label = "Редактировать"
   );
 }
 
-type FieldType = "text" | "decimal" | "datetime-local" | "textarea" | "select";
+type FieldType = "text" | "decimal" | "number" | "date" | "datetime-local" | "textarea" | "select";
 
 // Значение в обычном виде, поле ввода — в режиме правки. Enter сохраняет, Esc отменяет.
 export function Field({
@@ -122,8 +122,8 @@ export function Field({
   return (
     <input
       {...common}
-      type={type === "datetime-local" ? "datetime-local" : "text"}
-      inputMode={type === "decimal" ? "decimal" : undefined}
+      type={type === "datetime-local" || type === "date" ? type : "text"}
+      inputMode={type === "decimal" ? "decimal" : type === "number" ? "numeric" : undefined}
       placeholder={placeholder}
       onChange={(e) => ed.set(name, e.target.value)}
     />
@@ -140,6 +140,50 @@ export function Locked({ ed, reason, children }: { ed: Inline; reason: string; c
         <Icon name="lock" size={14} />
       </span>
     </span>
+  );
+}
+
+// Пустое значение в обычном виде — видно, что поле есть, но не заполнено.
+export function orEmpty(v: ReactNode): ReactNode {
+  return v == null || v === "" ? <span className="tone-muted">не указано</span> : v;
+}
+
+// Строка «подпись — значение» в <dl>: поле правится, если блок в режиме правки,
+// либо показывает замок с причиной (lock), если его здесь не правят.
+export function Row({
+  ed,
+  label,
+  name,
+  view,
+  lock,
+  type,
+  options,
+  placeholder,
+  autoFocus,
+}: {
+  ed: Inline;
+  label: string;
+  name?: string;
+  view: ReactNode;
+  lock?: string;
+  type?: FieldType;
+  options?: { value: string; label: string }[];
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>
+        {lock || !name ? (
+          <Locked ed={ed} reason={lock ?? "Не правится"}>
+            {orEmpty(view)}
+          </Locked>
+        ) : (
+          <Field ed={ed} name={name} view={orEmpty(view)} type={type} options={options} placeholder={placeholder ?? label} autoFocus={autoFocus} />
+        )}
+      </dd>
+    </>
   );
 }
 

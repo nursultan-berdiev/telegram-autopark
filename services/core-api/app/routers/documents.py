@@ -16,7 +16,7 @@ from app.db.session import get_session
 from app.domain import cars as cars_service
 from app.domain import documents as documents_service
 from app.errors import NotFound
-from contracts import DocumentCreate, DocumentDTO
+from contracts import DocumentCreate, DocumentDTO, DocumentPatch
 
 router = APIRouter()
 
@@ -92,6 +92,19 @@ async def add_document(
         file_size=payload.file_size,
         created_by=actor,
     )
+    return _dto(document)
+
+
+@router.patch("/documents/{document_id}", response_model=DocumentDTO)
+async def rename_document(
+    document_id: int,
+    payload: DocumentPatch,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("settings")),
+) -> DocumentDTO:
+    document = await documents_service.rename_document(session, document_id, payload.title)
+    if document is None:
+        raise NotFound(f"документ {document_id} не найден")
     return _dto(document)
 
 

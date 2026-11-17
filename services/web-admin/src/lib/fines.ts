@@ -52,3 +52,29 @@ export function paidByText(paidBy: string | null): string {
   if (paidBy === "admin") return "отмечен вручную";
   return `пропал из ${paidBy === "tolom" ? "tolom.kg" : paidBy} — оплачен`;
 }
+
+export interface NewFineForm {
+  car_id?: string;
+  driver_id: string;
+  amount: string;
+  issued_at: string; // datetime-local
+  external_ref: string;
+  note: string;
+}
+
+// Форма нового ручного штрафа → тело POST /cars/{id}/fines. Пустое не отправляем:
+// водитель по умолчанию — текущий водитель машины (решает сервер), дата — сейчас.
+export function buildFineCreate(v: NewFineForm): Record<string, string | number> {
+  const amount = v.amount.trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(amount)) throw new Error("Сумма: нужно число, например 1500 или 1500.50");
+  const body: Record<string, string | number> = { amount };
+  if (v.driver_id) body.driver_id = Number(v.driver_id);
+  if (v.issued_at) {
+    const d = new Date(v.issued_at);
+    if (Number.isNaN(d.getTime())) throw new Error("Дата нарушения указана неверно");
+    body.issued_at = d.toISOString();
+  }
+  if (v.external_ref.trim()) body.external_ref = v.external_ref.trim();
+  if (v.note.trim()) body.note = v.note.trim();
+  return body;
+}

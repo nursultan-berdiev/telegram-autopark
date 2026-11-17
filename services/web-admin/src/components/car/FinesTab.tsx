@@ -3,13 +3,20 @@ import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
 import { money } from "../../lib/carStatus";
 import { fineTitle, payNow } from "../../lib/fines";
+import { NewFine } from "../NewFine";
+import { useFleetNames } from "../../pages/Fines";
 import { ActionButton, Async, fmtDate } from "../ui";
 import type { Fine } from "../../lib/types";
 
 export default function FinesTab({ carId }: { carId: string }) {
   const fines = useApi<Fine[]>(`/cars/${carId}/fines`);
+  const { driverById } = useFleetNames();
   return (
-    <Async loading={fines.loading} error={fines.error} data={fines.data} empty="Штрафов нет">
+    <>
+      <div className="tab-tools">
+        <NewFine carId={carId} drivers={[...driverById.values()]} onCreated={fines.reload} />
+      </div>
+      <Async loading={fines.loading} error={fines.error} data={fines.data} empty="Штрафов нет">
       {(rows) => (
         <div className="table-wrap">
           <table>
@@ -41,6 +48,7 @@ export default function FinesTab({ carId }: { carId: string }) {
           </table>
         </div>
       )}
-    </Async>
+      </Async>
+    </>
   );
 }

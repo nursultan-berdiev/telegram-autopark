@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+from pydantic import Field
+
 from .common import DTO
 
 
@@ -20,6 +22,19 @@ class DriverDTO(DTO):
     active: bool = True
     fired_at: datetime | None = None
     created_at: datetime | None = None
+    selfie_rev: str | None = None
+    birth_date: date | None = None
+    address: str | None = None
+    emergency_contact: str | None = None
+    passport_number: str | None = None
+    passport_issued_by: str | None = None
+    passport_issued_on: date | None = None
+    passport_expires_on: date | None = None
+    license_number: str | None = None
+    license_categories: str | None = None
+    license_issued_on: date | None = None
+    license_expires_on: date | None = None
+    note: str | None = None
 
 
 class DriverOverviewDTO(DTO):
@@ -29,6 +44,7 @@ class DriverOverviewDTO(DTO):
     full_name: str
     phone: str | None = None
     has_selfie: bool = False
+    selfie_rev: str | None = None
     active: bool = True
     hired_at: datetime | None = None
     fired_at: datetime | None = None
@@ -73,11 +89,29 @@ class DriverRegister(DTO):
 
 
 class DriverUpdate(DTO):
-    """Правка данных водителя: передаются только изменённые поля."""
+    """Правка данных водителя: передаются только изменённые поля, пустое стирает."""
 
     full_name: str | None = None
     phone: str | None = None
     inn: str | None = None
+    birth_date: date | None = None
+    address: str | None = None
+    emergency_contact: str | None = Field(default=None, max_length=256)
+    passport_number: str | None = Field(default=None, max_length=32)
+    passport_issued_by: str | None = Field(default=None, max_length=128)
+    passport_issued_on: date | None = None
+    passport_expires_on: date | None = None
+    license_number: str | None = Field(default=None, max_length=32)
+    license_categories: str | None = Field(default=None, max_length=32)
+    license_issued_on: date | None = None
+    license_expires_on: date | None = None
+    note: str | None = None
+
+
+class PhotoScheduleUpdate(DTO):
+    """Перенос срока фотоконтроля водителя (локальная дата парка)."""
+
+    next_due_on: date
 
 
 class MeDTO(DTO):
