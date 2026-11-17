@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { api } from "../lib/api";
 import { useCan } from "../lib/auth";
-import { EditTools, Field, InlineError, Row, useInline } from "../components/Inline";
+import { EditTools, Field, InlineError, LockNote, Row, useInline } from "../components/Inline";
 import { dayStr, expiry, FUEL_TYPES, optionLabel, toInput, toPatch, TRANSMISSIONS, withEmpty, type Kind } from "../lib/fields";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import { ToneLine } from "../components/CarPhoto";
@@ -270,7 +270,7 @@ export default function CarDetail() {
                 <Automations car={c} />
               </Collapsible>
               <Collapsible title="Трекер и команды двигателя">
-                <Card title="Где машина">
+                <Card title="Где машина" actions={<LockNote reason="Связь, зажигание и координаты присылает трекер через Traccar — здесь не правятся" />}>
                   <Async loading={state.loading} error={state.error} data={state.data}>
                     {(s) => (
                       <dl className="kv">

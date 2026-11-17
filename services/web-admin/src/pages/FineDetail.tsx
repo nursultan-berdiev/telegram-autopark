@@ -5,7 +5,7 @@ import { useApi } from "../lib/hooks";
 import { ActionButton, Card, ErrorBox, Loading } from "../components/ui";
 import { CarPhoto, DriverSelfie } from "../components/CarPhoto";
 import { ToneChip } from "../components/listing";
-import { EditTools, Field, InlineError, Row, toLocalInput, useInline } from "../components/Inline";
+import { EditTools, Field, InlineError, Row, toLocalInput, useInline, LockNote } from "../components/Inline";
 import { optionLabel, toPatch, withEmpty } from "../lib/fields";
 import { useCan } from "../lib/auth";
 import { money } from "../lib/carStatus";
@@ -105,7 +105,7 @@ function MoneyBlock({ f, onChanged, onDeleted }: { f: Fine; onChanged: () => voi
   });
   const tools = (
     <>
-      {!synced && <EditTools ed={ed} can={can} label="Изменить суммы" />}
+      {synced ? <LockNote reason={`Суммы и скидку ведёт ${f.source === "carcheck" ? "carcheck.gov.kg" : "tolom.kg"} — перезапишутся при следующей проверке`} /> : <EditTools ed={ed} can={can} label="Изменить суммы" />}
       {!ed.editing && (
         <ActionButton perm="fines" icon="trash" label="Удалить штраф" confirm="Удалить штраф из базы?" danger onAction={() => api.del(`/fines/${f.id}`)} onDone={onDeleted} />
       )}

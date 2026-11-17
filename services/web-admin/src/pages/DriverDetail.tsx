@@ -11,7 +11,7 @@ import { MediaImage } from "../components/Media";
 import Collapsible from "../components/Collapsible";
 import { Identity, License, Passport } from "../components/driver/Profile";
 import { PaymentCard, PhotoCard } from "../components/driver/Payment";
-import { Icon } from "../components/icons";
+import { LockNote } from "../components/Inline";
 import { INSPECTION_ANGLES } from "../lib/inspection";
 import { money, shortDate } from "../lib/carStatus";
 import type {
@@ -164,7 +164,7 @@ export default function DriverDetail() {
                     <License driver={detail.data.driver} onSaved={reload} />
                   </>
                 )}
-                <Card title="Машина" actions={<span className="lock-mark" title="Машина закрепляется приглашением и освобождается увольнением. Пересадка на другую машину — отдельный сценарий (блокировки), пока через увольнение и новое приглашение."><Icon name="lock" size={14} /></span>}>
+                <Card title="Машина" actions={<LockNote reason="Машина закрепляется приглашением и освобождается увольнением. Пересадка на другую машину — отдельный сценарий (блокировки), пока через увольнение и новое приглашение." />}>
                   {drv.car_id ? (
                     <Link to={`/cars/${drv.car_id}`} className="driver-car">
                       <span className="driver-car-photo">

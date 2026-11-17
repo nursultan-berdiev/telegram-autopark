@@ -187,6 +187,15 @@ export function Row({
   );
 }
 
+// Замок в шапке блока, который здесь не правится целиком (Traccar, tolom.kg).
+export function LockNote({ reason }: { reason: string }) {
+  return (
+    <span className="lock-mark" title={reason} aria-label={reason}>
+      <Icon name="lock" size={14} />
+    </span>
+  );
+}
+
 export function InlineError({ ed }: { ed: Inline }) {
   return ed.err ? <div className="error inline-err">{ed.err}</div> : null;
 }

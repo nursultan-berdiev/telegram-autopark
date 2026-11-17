@@ -88,8 +88,8 @@ export function Passport({ driver, onSaved }: { driver: Driver; onSaved: () => v
   return (
     <Card title="Паспорт" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить паспортные данные" />}>
       <dl className="facts-list">
-        <Row ed={ed} label="Серия и номер" name="passport_number" placeholder="ID1234567" view={driver.passport_number} autoFocus />
-        <Row ed={ed} label="Кем выдан" name="passport_issued_by" placeholder="МКК 211041" view={driver.passport_issued_by} />
+        <Row ed={ed} label="Серия и номер" name="passport_number" placeholder="например, ID1234567" view={driver.passport_number} autoFocus />
+        <Row ed={ed} label="Кем выдан" name="passport_issued_by" placeholder="например, МКК 211041" view={driver.passport_issued_by} />
         <Row ed={ed} label="Дата выдачи" name="passport_issued_on" type="date" view={dayStr(driver.passport_issued_on)} />
         <Row ed={ed} label="Действителен" name="passport_expires_on" type="date" view={expiryView(driver.passport_expires_on)} />
       </dl>
@@ -105,7 +105,7 @@ export function License({ driver, onSaved }: { driver: Driver; onSaved: () => vo
     <Card title="Водительское удостоверение" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить данные удостоверения" />}>
       <dl className="facts-list">
         <Row ed={ed} label="Номер" name="license_number" view={driver.license_number} autoFocus />
-        <Row ed={ed} label="Категории" name="license_categories" placeholder="B, C" view={driver.license_categories} />
+        <Row ed={ed} label="Категории" name="license_categories" placeholder="например, B, C" view={driver.license_categories} />
         <Row ed={ed} label="Выдано" name="license_issued_on" type="date" view={dayStr(driver.license_issued_on)} />
         <Row ed={ed} label="Действует" name="license_expires_on" type="date" view={expiryView(driver.license_expires_on)} />
       </dl>

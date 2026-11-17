@@ -90,7 +90,9 @@ function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin)
                 было {money(p.original_amount)} → стало {money(p.amount)}
                 <span className="muted line-sub"> · {whenText(p.edited_at)}{p.edited_by ? `, tg ${p.edited_by}` : ""}</span>
               </>
-            ) : null
+            ) : (
+              <span className="tone-muted">сумму не исправляли</span>
+            )
           }
         />
         <Row ed={ed} label="Комментарий к правке" name="note" type="textarea" placeholder="Например: ИИ прочитал 1800 вместо 180" view={p.note} />
