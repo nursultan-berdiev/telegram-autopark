@@ -39,6 +39,35 @@ class FineDTO(DTO):
     # Заполняется только там, где список идёт по нескольким машинам.
     car_plate: str | None = None
     created_at: datetime | None = None
+    created_by: int | None = None
+
+
+class FineLiveDTO(DTO):
+    """Штраф глазами tolom.kg на момент открытия карточки; в БД не пишется.
+
+    state: listed — числится неоплаченным; missing — в сервисе его больше нет
+    (обычно значит «оплачен»); unknown — сервис ответил, но его итоги не сошлись
+    с разобранным, вывод делать нельзя; unavailable — сверять не с чем (штраф
+    заведён вручную); error — сервис не ответил или отказал.
+    """
+
+    state: str
+    reason: str | None = None
+    checked_at: datetime | None = None
+    amount: Decimal | None = None
+    amount_to_pay: Decimal | None = None
+    discount_days_left: int | None = None
+    delivery_date: date | None = None
+    place: str | None = None
+    article: str | None = None
+    violation_title: str | None = None
+    protocol_kind: str | None = None
+    payment_code: str | None = None
+    # Машина по реестру сервиса — сверить с тем, что записано у нас.
+    vehicle_brand: str | None = None
+    vehicle_model: str | None = None
+    vehicle_year: str | None = None
+    vehicle_color: str | None = None
 
 
 class FineCreate(DTO):
@@ -48,6 +77,30 @@ class FineCreate(DTO):
     issued_at: datetime | None = None
     external_ref: str | None = None
     note: str | None = None
+
+
+class FineUpdate(DTO):
+    """Правка штрафа: передаются только изменённые поля.
+
+    У штрафов из tolom.kg/carcheck правятся только водитель и примечание —
+    остальное ведёт сервис и перезапишет при следующей проверке.
+    """
+
+    driver_id: int | None = None
+    note: str | None = None
+    amount: Decimal | None = None
+    amount_to_pay: Decimal | None = None
+    issued_at: datetime | None = None
+    article: str | None = Field(default=None, max_length=64)
+    violation_title: str | None = None
+    place: str | None = None
+    external_ref: str | None = Field(default=None, max_length=64)
+    # Ручному штрафу: код оплаты, когда вручили, до какого числа скидка, как выявлен.
+    currency: str | None = Field(default=None, max_length=8)
+    payment_code: str | None = Field(default=None, max_length=32)
+    delivery_date: date | None = None
+    discount_until: date | None = None
+    protocol_kind: str | None = Field(default=None, max_length=16)
 
 
 class FineImportItem(DTO):

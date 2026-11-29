@@ -109,3 +109,18 @@ class AssistantQuery(DTO):
 
 class AssistantAnswer(DTO):
     answer: str
+
+
+class TodayPaymentRow(DTO):
+    """Дашборд «Оплаты на сегодня»: кто должен заплатить сегодня и заплатил ли."""
+
+    driver_id: int
+    driver_name: str
+    car_id: int | None = None
+    car_plate: str | None = None
+    due_at: datetime | None = None  # срок по графику; None — графика нет
+    amount_due: Decimal | None = None  # сумма за период
+    paid_today: Decimal = Decimal(0)
+    debt_now: Decimal = Decimal(0)
+    overdue_days: int = 0
+    status: str  # paid — оплатил, partial — внёс, но долг остался, unpaid — не платил

@@ -91,7 +91,8 @@ async def test_overview_card_collects_everything_about_car(session, client):
     c = cards["01KG195API"]
     assert c["has_photo"] is True and c["driver_name"] == "Иванов" and c["model"] == "Honda Stream"
     assert float(c["last_payment_amount"]) == 1500
-    assert c["next_payment_due"] is not None and c["payment_overdue_days"] >= 3
+    # Срок 3 дня назад; воскресенье в днях просрочки не считается — отсюда >= 2.
+    assert c["next_payment_due"] is not None and c["payment_overdue_days"] >= 2
     assert float(c["payment_debt"]) > 0
     assert c["online"] is True and c["engine_blocked"] is False
     assert c["block_status"] == "armed" and c["block_source"] == "overdue"

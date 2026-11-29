@@ -13,6 +13,15 @@ from app.errors import NotFound, Validation
 from contracts import DOCUMENT_MAX_TITLE
 
 
+def check_title(title: str) -> str:
+    name = title.strip()
+    if not name:
+        raise Validation("пустое название документа")
+    if len(name) > DOCUMENT_MAX_TITLE:
+        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    return name
+
+
 async def add_document(
     session: AsyncSession,
     *,
@@ -25,11 +34,7 @@ async def add_document(
     created_by: int,
 ) -> Document:
     """Заводит документ. Поля файла уже проверены контрактом DocumentCreate."""
-    name = title.strip()
-    if not name:
-        raise Validation("пустое название документа")
-    if len(name) > DOCUMENT_MAX_TITLE:
-        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    name = check_title(title)
     if car_id is not None and await session.get(Car, car_id) is None:
         raise NotFound(f"машина {car_id} не найдена")
 
@@ -62,6 +67,24 @@ async def list_documents(session: AsyncSession, *, car_id: int | None) -> list[D
 
 async def get_document(session: AsyncSession, document_id: int) -> Document | None:
     return await session.get(Document, document_id)
+
+
+async def rename_document(
+    session: AsyncSession, document_id: int, title: str
+) -> Document | None:
+    """Правится только название: файл живёт в Telegram и меняется загрузкой через бота."""
+    document = await session.get(Document, document_id)
+    if document is None:
+        return None
+    name = title.strip()
+    if not name:
+        raise Validation("пустое название документа")
+    if len(name) > DOCUMENT_MAX_TITLE:
+        raise Validation(f"название длиннее {DOCUMENT_MAX_TITLE} символов")
+    document.title = name
+    await session.commit()
+    await session.refresh(document)
+    return document
 
 
 async def delete_document(session: AsyncSession, document_id: int) -> bool:

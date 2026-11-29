@@ -24,6 +24,10 @@ class DocumentCreate(DTO):
     file_size: int | None = Field(default=None, ge=0)
 
 
+class DocumentPatch(DTO):
+    title: str  # пустоту и длину после strip проверяет домен
+
+
 class DocumentDTO(DTO):
     id: int
     car_id: int | None = None

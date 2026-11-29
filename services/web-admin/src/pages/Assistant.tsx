@@ -1,17 +1,8 @@
 import { useState } from "react";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
+import { assistantErrText as errText } from "../lib/chats";
 import { Card } from "../components/ui";
 import type { AssistantAnswer } from "../lib/types";
-
-// Понятный текст вместо сырого сообщения («Unauthorized», «Failed to fetch»).
-function errText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.status === 401 || e.status === 403) return "Нет доступа к ассистенту.";
-    if (e.status >= 500) return "Ассистент временно недоступен, попробуйте позже.";
-    return e.message; // осмысленные 4xx (например, валидация) показываем как есть
-  }
-  return "Не удалось связаться с сервером.";
-}
 
 // ВНИМАНИЕ: бэкенд /assistant/query ходит в ИИ. Пока владелец не выбрал backend
 // (подписка через gateway / CLI / платный ключ), вызов на dev отвечает 502 —

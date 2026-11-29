@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor
+from app.auth import require_admin_actor, require_perm
 from app.db.models import PeriodicTask, TaskRun
 from app.db.session import get_session
 from app.domain import periodic as periodic_service
@@ -78,7 +78,7 @@ async def list_periodic_tasks(
 async def create_periodic_task(
     payload: PeriodicTaskUpsert,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> PeriodicTaskDTO:
     # Имя задачи сверяет с каталогом сам create_task (инвариант в домене).
     row = await periodic_service.create_task(
@@ -98,7 +98,7 @@ async def patch_periodic_task(
     task_id: int,
     payload: PeriodicTaskPatch,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> PeriodicTaskDTO:
     changes = payload.model_dump(exclude_unset=True)
     # Имя задачи сверяет с каталогом сам update_task (инвариант в домене).
@@ -112,7 +112,7 @@ async def patch_periodic_task(
 async def delete_periodic_task(
     task_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("settings")),
 ) -> None:
     if not await periodic_service.delete_task(session, task_id):
         raise NotFound(f"расписание {task_id} не найдено")
@@ -122,7 +122,7 @@ async def delete_periodic_task(
 async def run_now(
     task_id: int,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("settings")),
 ) -> dict[str, str]:
     """«Запустить сейчас»: ставит задачу в очередь немедленно, не трогая
     расписание. Вся логика (каталог, start_run, kwargs как beat, 503 при лежащем

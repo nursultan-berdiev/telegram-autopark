@@ -11,6 +11,7 @@ from app.handlers import (
     cars,
     common,
     documents,
+    driver_documents,
     drivers,
     fines,
     fleet,
@@ -56,6 +57,7 @@ def get_main_router() -> Router:
     router.include_router(ai_query.router)
     router.include_router(admin_web.router)
     router.include_router(alerts.router)
+    router.include_router(driver_documents.router)
     router.include_router(start.router)
 
     _main_router = router

@@ -70,6 +70,16 @@ class Car(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Паспорт машины (0031). Всё необязательное: у старых машин пусто.
+    year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    color: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    vin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    sts_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    registered_owner: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    fuel_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    transmission: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    osago_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     driver: Mapped["Driver | None"] = relationship(
         back_populates="car", uselist=False
@@ -111,6 +121,20 @@ class Driver(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Анкета водителя (0031): паспорт, удостоверение, контакты. Необязательно —
+    # регистрация в боте по-прежнему просит только ФИО, телефон и ИНН.
+    birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    emergency_contact: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    passport_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    passport_issued_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    passport_issued_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    passport_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_categories: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    license_issued_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     car: Mapped["Car | None"] = relationship(back_populates="driver")
     schedule: Mapped["PaymentSchedule | None"] = relationship(
@@ -168,6 +192,10 @@ class PaymentSchedule(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Когда условия графика задали последний раз (set_schedule обнуляет счёт):
+    # оплаты раньше этого момента на текущий график не влияют, и их правка
+    # пересчитывать его не должна. NULL у старых строк — считаем от created_at.
+    epoch_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     driver: Mapped["Driver"] = relationship(back_populates="schedule")
 
@@ -202,6 +230,14 @@ class Payment(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # Правка суммы админом (чек распознан неверно). original_amount — как было
+    # записано изначально; applied_amount — сколько из этой оплаты сейчас учтено
+    # в графике: NULL значит «учтено как есть», не NULL — правка ждёт «Пересчитать».
+    original_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    applied_amount: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)  # зачем правили (0031)
 
     driver: Mapped["Driver"] = relationship(back_populates="payments")
 
@@ -654,6 +690,29 @@ class TaskRun(Base):
     requested_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
+class AdminUser(Base):
+    """Пользователь админки с правами по разделам.
+
+    Владельцы — это ADMIN_IDS из окружения: у них все права и управление
+    доступом, и через интерфейс их не изменить (иначе можно запереть себя).
+    Здесь — остальные: вход в таблицу даёт просмотр, правка — по разделам.
+    """
+
+    __tablename__ = "admin_users"
+
+    tg_user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Ключи разделов из app/domain/access.SECTIONS — списком, чтобы новый раздел
+    # не требовал миграции.
+    permissions: Mapped[list] = mapped_column(JSON, default=list)
+    active: Mapped[bool] = mapped_column(default=True, server_default="true")
+    created_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AdminLoginToken(Base):
     """Одноразовая ссылка для входа в веб-админку.
 
@@ -844,4 +903,33 @@ class PhotoInspection(Base):
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DriverDocument(Base):
+    """Фото документа водителя (сторона паспорта или прав) и что из него прочитал ИИ.
+
+    По строке на сторону: новое фото заменяет старое. Файл — Telegram file_id,
+    как селфи. Распознанное хранится отдельно от полей водителя: ИИ заполняет
+    только пустые поля, расхождения админ видит и решает сам.
+    """
+
+    __tablename__ = "driver_documents"
+    __table_args__ = (UniqueConstraint("driver_id", "kind", name="uq_driver_document_kind"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    driver_id: Mapped[int] = mapped_column(ForeignKey("drivers.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))  # contracts.DRIVER_DOC_KINDS
+    file_id: Mapped[str] = mapped_column(String(256))
+    file_kind: Mapped[str] = mapped_column(String(16), default="photo", server_default="photo")
+    # pending | done | unreadable | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    recognized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recognized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source: Mapped[str] = mapped_column(String(8))  # bot | web
+    uploaded_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

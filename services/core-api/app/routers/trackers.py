@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import Car, CarState, Tracker, TrackerProvider
 from app.db.session import get_session
 from app.errors import Conflict, DomainError, NotFound
@@ -50,7 +50,7 @@ async def set_tracker(
     car_id: int,
     payload: TrackerUpsert,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> TrackerDTO:
     await _car_or_404(session, car_id)
 
@@ -104,7 +104,7 @@ async def set_tracker(
 async def delete_tracker(
     car_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> Response:
     await _car_or_404(session, car_id)
     tracker = await session.scalar(

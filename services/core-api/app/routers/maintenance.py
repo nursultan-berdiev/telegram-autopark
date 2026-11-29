@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import CarState, MaintenanceItem
 from app.db.session import get_session
 from app.domain import cars as cars_service
@@ -57,7 +57,7 @@ async def put_car_maintenance(
     car_id: int,
     payload: MaintenanceUpsert,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("cars")),
 ) -> MaintenanceDTO:
     car = await cars_service.get_car(session, car_id)
     if car is None:
@@ -80,7 +80,7 @@ async def mark_car_maintenance_done(
     car_id: int,
     mtype: str,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> MaintenanceDTO:
     car = await cars_service.get_car(session, car_id)
     if car is None:
@@ -90,3 +90,15 @@ async def mark_car_maintenance_done(
         raise NotFound(f"ТО типа {mtype} для машины {car_id} не найдено")
     car_state = await session.get(CarState, car_id)
     return _maintenance_dto(item, car_state)
+
+
+@router.delete("/cars/{car_id}/maintenance/{mtype}", status_code=204, response_model=None)
+async def delete_car_maintenance(
+    car_id: int,
+    mtype: str,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("cars")),
+) -> Response:
+    if not await maint_service.delete_item(session, car_id, mtype):
+        raise NotFound(f"ТО типа {mtype} для машины {car_id} не найдено")
+    return Response(status_code=204)

@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { api } from "../lib/api";
+import { useCan } from "../lib/auth";
+import { EditTools, Field, InlineError, LockNote, Row, useInline } from "../components/Inline";
+import { dayStr, expiry, FUEL_TYPES, optionLabel, toInput, toPatch, TRANSMISSIONS, withEmpty, type Kind } from "../lib/fields";
 import { ActionButton, Async, Card, fmtDate } from "../components/ui";
 import { ToneLine } from "../components/CarPhoto";
 import Collapsible from "../components/Collapsible";
@@ -15,7 +18,7 @@ import MaintenanceCard from "../components/car/MaintenanceCard";
 import PaymentsTab from "../components/car/PaymentsTab";
 import TrackerCard from "../components/car/TrackerCard";
 import { engine, lastPayment, paymentDue, type Line } from "../lib/carStatus";
-import type { CarOverview, CarState, Command, CommandResult, Maintenance, PhotoInspection } from "../lib/types";
+import type { Car, CarOverview, CarState, Command, CommandResult, Maintenance, PhotoInspection } from "../lib/types";
 
 function trackerLine(s: CarState | null): Line {
   if (!s) return { text: "—", tone: "muted" };
@@ -37,16 +40,123 @@ function serviceLine(items: Maintenance[] | null): Line {
   return { text: "в норме", tone: "ok" };
 }
 
+// Шапка машины: номер и марка правятся прямо здесь — карандаш, поля, галочка.
+function CarHead({
+  c,
+  onSaved,
+  onDeleted,
+  sendCommand,
+  refreshEngine,
+}: {
+  c: CarOverview;
+  onSaved: () => void;
+  onDeleted: () => void;
+  sendCommand: (type: "engine_block" | "engine_unblock") => Promise<string>;
+  refreshEngine: () => void;
+}) {
+  const canCars = useCan("cars");
+  const canEngine = useCan("engine");
+  const ed = useInline({ plate: c.plate, model: c.model ?? "" }, async (changed) => {
+    await api.patch(`/cars/${c.id}`, changed);
+    onSaved();
+  });
+  return (
+    <>
+      <div className={`car-page-head${ed.editing ? " editing" : ""}`}>
+        <h1>
+          <Field ed={ed} name="plate" view={c.plate} placeholder="Госномер" className="inline-h1" autoFocus />
+        </h1>
+        <span className="car-model">
+          <Field ed={ed} name="model" view={c.model ?? "марка не указана"} placeholder="Марка и модель" />
+        </span>
+        <EditTools ed={ed} can={canCars} label="Изменить номер и марку" />
+        {c.open_alerts > 0 && !ed.editing && (
+          <Link className="chip warn" to="/journals?tab=alerts">
+            Алерты: {c.open_alerts}
+          </Link>
+        )}
+        <div className="actions-row">
+          {canEngine && (
+            <>
+              <ActionButton
+                label="Заблокировать двигатель"
+                confirm="Заблокировать двигатель? На едущей машине блокировка взведётся и сработает на ближайшей безопасной остановке."
+                danger
+                onAction={() => sendCommand("engine_block")}
+                onDone={refreshEngine}
+              />
+              <ActionButton
+                label="Разблокировать"
+                confirm="Разблокировать двигатель?"
+                onAction={() => sendCommand("engine_unblock")}
+                onDone={refreshEngine}
+              />
+            </>
+          )}
+          {canCars && c.status === "free" && (
+            <ActionButton
+              icon="trash"
+              label="Удалить машину"
+              confirm="Удалить машину? Доступно только для свободной машины без истории."
+              danger
+              onAction={() => api.del(`/cars/${c.id}`)}
+              onDone={onDeleted}
+            />
+          )}
+        </div>
+      </div>
+      {ed.editing && <p className="muted hint inline-hint">Позицию, пробег и связь ведёт Traccar — их здесь не правят. Имя устройства в самом Traccar не меняется.</p>}
+      <InlineError ed={ed} />
+    </>
+  );
+}
+
+const CAR_KINDS: Record<string, Kind> = { year: "number", osago_until: "date" };
+const CAR_LABELS: Record<string, string> = { year: "Год выпуска" };
+
+// Паспорт машины: всё, что хранится о самой машине, правится прямо в блоке.
+function CarPassport({ car, state, onSaved }: { car: Car; state: CarState | null; onSaved: () => void }) {
+  const can = useCan("cars");
+  const keys = ["year", "color", "vin", "sts_number", "registered_owner", "fuel_type", "transmission", "osago_until", "note"] as const;
+  const ed = useInline(Object.fromEntries(keys.map((k) => [k, toInput(car[k])])), async (changed) => {
+    await api.patch(`/cars/${car.id}`, toPatch(changed, CAR_KINDS, CAR_LABELS));
+    onSaved();
+  });
+  const osago = expiry(car.osago_until);
+  const traccar = "Ведёт Traccar по данным трекера — здесь не правится";
+  return (
+    <Card title="Паспорт машины" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Изменить данные машины" />}>
+      <dl className="facts-list">
+        <Row ed={ed} label="Год выпуска" name="year" type="number" view={car.year} autoFocus />
+        <Row ed={ed} label="Цвет" name="color" view={car.color} />
+        <Row ed={ed} label="VIN / кузов" name="vin" view={car.vin} />
+        <Row ed={ed} label="Техпаспорт №" name="sts_number" view={car.sts_number} />
+        <Row ed={ed} label="Собственник по техпаспорту" name="registered_owner" view={car.registered_owner} />
+        <Row ed={ed} label="Топливо" name="fuel_type" type="select" options={withEmpty(FUEL_TYPES)} view={optionLabel(FUEL_TYPES, car.fuel_type)} />
+        <Row ed={ed} label="Коробка" name="transmission" type="select" options={withEmpty(TRANSMISSIONS)} view={optionLabel(TRANSMISSIONS, car.transmission)} />
+        <Row ed={ed} label="ОСАГО до" name="osago_until" type="date" view={osago ? <span className={`tone-${osago.tone}`}>{osago.text}</span> : null} />
+        <Row ed={ed} label="Заметка" name="note" type="textarea" view={car.note ? <span className="pre-line">{car.note}</span> : null} />
+        <Row ed={ed} label="Статус" view={car.status === "free" ? "свободна" : "занята водителем"} lock="Следует за водителем: занимает приглашение, освобождает увольнение" />
+        <Row ed={ed} label="Пробег" view={state?.odometer_km != null ? `${Math.round(Number(state.odometer_km)).toLocaleString("ru-RU")} км` : null} lock={traccar} />
+        <Row ed={ed} label="Добавлена" view={dayStr(car.created_at)} lock="Дата добавления в систему — служебная" />
+      </dl>
+      <InlineError ed={ed} />
+    </Card>
+  );
+}
+
 export default function CarDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   // Шапка и факты — та же карточка, что на главной: подписи совпадают один в один.
   const overview = useApi<CarOverview[]>("/cars/overview");
+  const details = useApi<Car>(`/cars/${id}`);
   const state = useApi<CarState>(`/cars/${id}/state`);
   const commands = useApi<Command[]>(`/cars/${id}/commands`);
   const inspections = useApi<PhotoInspection[]>(`/cars/${id}/photo-inspections?limit=200`);
   const maintenance = useApi<Maintenance[]>(`/cars/${id}/maintenance`);
   const [picked, setPicked] = useState<number | null>(null);
+  const canCars = useCan("cars");
   const car = overview.data?.find((c) => String(c.id) === id) ?? null;
   const list = inspections.data ?? [];
   const shown = list.find((i) => i.id === picked) ?? list[0] ?? null;
@@ -74,49 +184,26 @@ export default function CarDetail() {
   return (
     <>
       <p className="back">
-        <Link to="/">← К машинам</Link>
+        <Link to="/cars">← К машинам</Link>
       </p>
       <Async loading={overview.loading} error={overview.error} data={car} empty="Машина не найдена">
         {(c) => (
           <>
-            <div className="car-page-head">
-              <h1>{c.plate}</h1>
-              <span className="car-model">{c.model ?? "марка не указана"}</span>
-              {c.open_alerts > 0 && (
-                <Link className="chip warn" to="/journals?tab=alerts">
-                  Алерты: {c.open_alerts}
-                </Link>
-              )}
-              <div className="actions-row">
-                <ActionButton
-                  label="Заблокировать двигатель"
-                  confirm="Заблокировать двигатель? На едущей машине блокировка взведётся и сработает на ближайшей безопасной остановке."
-                  danger
-                  onAction={() => sendCommand("engine_block")}
-                  onDone={refreshEngine}
-                />
-                <ActionButton
-                  label="Разблокировать"
-                  confirm="Разблокировать двигатель?"
-                  onAction={() => sendCommand("engine_unblock")}
-                  onDone={refreshEngine}
-                />
-                {c.status === "free" && (
-                  <ActionButton
-                    label="Удалить машину"
-                    confirm="Удалить машину? Доступно только для свободной машины без истории."
-                    danger
-                    onAction={() => api.del(`/cars/${id}`)}
-                    onDone={() => navigate("/")}
-                  />
-                )}
-              </div>
-            </div>
+            <CarHead
+              c={c}
+              onSaved={() => {
+                overview.reload();
+                details.reload();
+              }}
+              onDeleted={() => navigate("/cars")}
+              sendCommand={sendCommand}
+              refreshEngine={refreshEngine}
+            />
 
             <div className="car-layout">
               <div className="car-col">
                 <Card>
-                  <Gallery car={c} inspection={shown} jump={picked != null} />
+                  <Gallery car={c} inspection={shown} jump={picked != null} canEdit={canCars} onPhotoChanged={overview.reload} />
                 </Card>
                 <InspectionPanel car={c} list={list} selectedId={shown?.id ?? null} onSelect={setPicked} />
               </div>
@@ -154,10 +241,21 @@ export default function CarDetail() {
                     </dd>
                   </dl>
                 </Card>
-                <Card title="Документы машины">
-                  <DocumentList path={`/cars/${id}/documents`} />
-                  <p className="muted hint">Загрузка — через бота. Общие документы парка — в «Настройках».</p>
-                </Card>
+                {details.data && (
+                  <CarPassport
+                    car={details.data}
+                    state={state.data}
+                    onSaved={() => {
+                      details.reload();
+                      overview.reload();
+                    }}
+                  />
+                )}
+                <DocumentList
+                  carId={c.id}
+                  title="Документы машины"
+                  hint={<p className="muted hint">Водитель машины видит их в боте. Общие документы парка — в «Настройках».</p>}
+                />
               </div>
             </div>
 
@@ -173,7 +271,7 @@ export default function CarDetail() {
                 <Automations car={c} />
               </Collapsible>
               <Collapsible title="Трекер и команды двигателя">
-                <Card title="Где машина">
+                <Card title="Где машина" actions={<LockNote reason="Связь, зажигание и координаты присылает трекер через Traccar — здесь не правятся" />}>
                   <Async loading={state.loading} error={state.error} data={state.data}>
                     {(s) => (
                       <dl className="kv">

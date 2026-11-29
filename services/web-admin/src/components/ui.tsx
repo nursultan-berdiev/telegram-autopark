@@ -1,19 +1,29 @@
 import { useState, type ReactNode } from "react";
+import { useCanMaybe } from "../lib/auth";
+import type { Section } from "../lib/types";
+import { IconButton, type IconName } from "./icons";
 
 // Кнопка действия: подтверждение (опц.), индикатор, инлайн-ошибка, колбэк после.
 export function ActionButton({
   label,
   confirm,
   danger,
+  perm,
+  icon,
   onAction,
   onDone,
 }: {
   label: string;
   confirm?: string;
   danger?: boolean;
+  // Раздел прав: без права кнопку не показываем (сервер всё равно откажет).
+  perm?: Section;
+  // Значок вместо текста для привычных действий (удалить, запустить…); label — подсказка.
+  icon?: IconName;
   onAction: () => Promise<unknown>;
   onDone?: () => void;
 }) {
+  const allowed = useCanMaybe(perm);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -33,6 +43,16 @@ export function ActionButton({
       setBusy(false);
     }
   };
+  if (!allowed) return null;
+  if (icon) {
+    return (
+      <span className="action">
+        <IconButton icon={icon} label={busy ? "…" : label} tone={danger ? "danger" : undefined} disabled={busy} onClick={run} />
+        {err && <span className="error"> {err}</span>}
+        {info && <span className="info"> {info}</span>}
+      </span>
+    );
+  }
   return (
     <span className="action">
       <button className={danger ? "danger" : ""} disabled={busy} onClick={run}>
@@ -52,10 +72,26 @@ export function ErrorBox({ error }: { error: string }) {
   return <div className="error">Ошибка: {error}</div>;
 }
 
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function Card({
+  title,
+  actions,
+  className,
+  children,
+}: {
+  title?: ReactNode;
+  // Значки действий справа в шапке блока (например, карандаш правки).
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="card">
-      {title && <h2>{title}</h2>}
+    <section className={`card${className ? ` ${className}` : ""}`}>
+      {(title || actions) && (
+        <div className="card-head">
+          {title ? <h2>{title}</h2> : <span />}
+          {actions && <div className="card-actions">{actions}</div>}
+        </div>
+      )}
       {children}
     </section>
   );

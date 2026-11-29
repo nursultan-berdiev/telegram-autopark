@@ -5,6 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from .common import DTO
+from .schedules import ScheduleStatusDTO
 
 
 class PaymentDTO(DTO):
@@ -18,6 +19,13 @@ class PaymentDTO(DTO):
     receipt_kind: str = "photo"
     status: str = "confirmed"
     created_at: datetime | None = None
+    # Правка суммы админом: как было записано и ждёт ли правка «Пересчитать».
+    original_amount: Decimal | None = None
+    needs_recalc: bool = False
+    edited_at: datetime | None = None
+    edited_by: int | None = None
+    # Зачем правили; на график не влияет.
+    note: str | None = None
 
 
 class CarPaymentDTO(PaymentDTO):
@@ -56,3 +64,36 @@ class PaymentResult(DTO):
     remaining_current: Decimal = Decimal("0.00")
     next_due_date: datetime | None = None
     duplicate: bool = False
+
+
+class PaymentAdminDTO(PaymentDTO):
+    """Оплата для раздела «Оплаты»: с водителем, машиной и тем, что распознал ИИ."""
+
+    driver_name: str | None = None
+    car_plate: str | None = None
+    recognized_amount: Decimal | None = None
+    recognized_paid_at: datetime | None = None
+    recognized_note: str | None = None
+    # Учтена ли оплата в текущем графике (внесена после последней установки
+    # условий). Нет — её правка график не меняет.
+    in_current_schedule: bool | None = None
+
+
+class PaymentUpdate(DTO):
+    """Правка оплаты: передаются только изменённые поля. График — через «Пересчитать»."""
+
+    amount: Decimal | None = None
+    paid_at: datetime | None = None
+    note: str | None = None
+
+
+class RecalcResultDTO(DTO):
+    """Итог «Пересчитать»: что стало с графиком и с блокировкой двигателя."""
+
+    applied: int = 0
+    outside: int = 0
+    delta: Decimal = Decimal("0.00")
+    before: ScheduleStatusDTO | None = None
+    after: ScheduleStatusDTO | None = None
+    engine: str
+    engine_text: str

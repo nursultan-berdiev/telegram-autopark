@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+from pydantic import Field
+
 from .common import DTO
 
 
@@ -17,6 +19,17 @@ class CarDTO(DTO):
     created_at: datetime | None = None
     driver_id: int | None = None
     driver_name: str | None = None
+    # Метка фото для адреса картинки: после замены браузер не покажет старое из кэша.
+    photo_rev: str | None = None
+    year: int | None = None
+    color: str | None = None
+    vin: str | None = None
+    sts_number: str | None = None
+    registered_owner: str | None = None
+    fuel_type: str | None = None
+    transmission: str | None = None
+    osago_until: date | None = None
+    note: str | None = None
 
 
 class CarOverviewDTO(DTO):
@@ -27,6 +40,7 @@ class CarOverviewDTO(DTO):
     model: str | None = None
     status: str
     has_photo: bool = False
+    photo_rev: str | None = None
     driver_id: int | None = None
     driver_name: str | None = None
     last_payment_at: datetime | None = None  # дата из чека, а если её нет — время приёма
@@ -51,6 +65,22 @@ class CarCreate(DTO):
     model: str | None = None
     photo_file_id: str | None = None
     photo_path: str | None = None
+
+
+class CarUpdate(DTO):
+    """Правка машины: передаются только изменённые поля, пустое значение стирает поле."""
+
+    plate: str | None = None
+    model: str | None = None
+    year: int | None = None
+    color: str | None = Field(default=None, max_length=32)
+    vin: str | None = Field(default=None, max_length=32)
+    sts_number: str | None = Field(default=None, max_length=32)
+    registered_owner: str | None = Field(default=None, max_length=256)
+    fuel_type: str | None = None
+    transmission: str | None = None
+    osago_until: date | None = None
+    note: str | None = None
 
 
 class CarStateDTO(DTO):

@@ -123,6 +123,36 @@ def advance_due_date(
     raise ValueError(f"Неизвестная периодичность: {period}")
 
 
+def _sub_working_days(dt: datetime, days: int) -> datetime:
+    """Обратный шаг к `_add_working_days`: назад на `days` дней без воскресений."""
+    for _ in range(days):
+        dt -= timedelta(days=1)
+        if _is_day_off(dt):
+            dt -= timedelta(days=1)
+    return dt
+
+
+def retreat_due_date(
+    current: datetime, period: SchedulePeriod, interval_days: int | None
+) -> datetime:
+    """Обратный шаг к `advance_due_date`: срок предыдущего периода.
+
+    Для дневных периодов шаг вперёд из полученной даты возвращает ровно
+    `current` (воскресенье назад перепрыгиваем так же, как вперёд). Месяц с
+    обрезкой конца (31.01 → 28.02) точно не обращается: назад от 28.02 будет
+    28.01 — для просрочки и долга это тот же срок.
+    """
+    if period is SchedulePeriod.daily:
+        return _sub_working_days(_aware(current), 1)
+    if period is SchedulePeriod.weekly:
+        return current - timedelta(days=7)
+    if period is SchedulePeriod.monthly:
+        return add_months(current, -1)
+    if period is SchedulePeriod.custom:
+        return _sub_working_days(_aware(current), interval_days or 1)
+    raise ValueError(f"Неизвестная периодичность: {period}")
+
+
 def count_due_periods(
     next_due: datetime,
     now: datetime,
@@ -264,9 +294,33 @@ async def set_schedule(
     schedule.paid_in_period = 0
     schedule.next_due_date = next_due_date
     schedule.active = True
+    # Новые условия — новый отсчёт: оплаты до этого момента график не трогают.
+    schedule.epoch_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(schedule)
     return schedule
+
+
+def unapply_amount(schedule: PaymentSchedule, amount: Money) -> int:
+    """Обратное к `apply_payment`: убрать из графика ранее засчитанную сумму.
+
+    Нужен, когда оплату записали больше, чем заплатили (чек распознан как 1800,
+    а было 180): закрытые лишней суммой периоды открываются обратно, срок
+    возвращается назад. Возвращает число вновь открытых периодов. Неактивный
+    график срок не двигал — у него только уменьшаем накопленное.
+    """
+    period_amount = _money(schedule.amount)
+    credit = _money(schedule.paid_in_period) - _money(amount)
+    reopened = 0
+    if schedule.active and period_amount > 0:
+        while credit < 0 and reopened < _MAX_PERIODS:
+            credit += period_amount
+            schedule.next_due_date = retreat_due_date(
+                schedule.next_due_date, schedule.period, schedule.interval_days
+            )
+            reopened += 1
+    schedule.paid_in_period = max(credit, Decimal("0.00"))
+    return reopened
 
 
 async def apply_payment(

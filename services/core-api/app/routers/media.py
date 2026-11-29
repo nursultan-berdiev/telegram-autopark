@@ -10,13 +10,13 @@ from __future__ import annotations
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_core
-from app.clients.bot_media import BotMediaError, fetch_media
-from app.db.models import Car, Document, Driver, PhotoInspection
+from app.clients.bot_media import BotMediaError, fetch_media, upload_file, upload_photo
+from app.db.models import Car, Document, Driver, DriverDocument, Payment, PhotoInspection
 from app.db.session import get_session
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,12 @@ async def _resolve_file_id(
         return await session.scalar(select(Driver.selfie_file_id).where(Driver.id == ref_id))
     if kind == "document":
         return await session.scalar(select(Document.file_id).where(Document.id == ref_id))
+    if kind == "driver-document":
+        # Фото паспорта/прав водителя — для проверки и распознавания.
+        return await session.scalar(select(DriverDocument.file_id).where(DriverDocument.id == ref_id))
+    if kind == "payment-receipt":
+        # Чек оплаты — для сверки суммы в разделе «Оплаты».
+        return await session.scalar(select(Payment.receipt_file_id).where(Payment.id == ref_id))
     if kind == "inspection":
         column = _INSPECTION_ANGLES.get(angle or "")
         if column is None:
@@ -90,3 +96,58 @@ async def get_media(
         "Vary": "Cookie",
     }
     return Response(content=data, media_type=safe_type, headers=headers)
+
+
+# Предел sendPhoto в Telegram; больше он не примет.
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
+
+
+def _photo_type(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+async def store_photo(file: UploadFile) -> str:
+    """Загруженное в вебе фото → Telegram file_id — тем же путём, каким фото
+    приходит, когда машину добавляют в боте. Тип — по содержимому, не по имени."""
+    data = await file.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="фото больше 10 МБ — Telegram такое не примет")
+    content_type = _photo_type(data)
+    if content_type is None:
+        raise HTTPException(status_code=415, detail="нужна картинка JPEG, PNG или WebP")
+    try:
+        return await upload_photo(data, file.filename or "photo.jpg", content_type)
+    except BotMediaError as exc:
+        log.warning("загрузка фото: %s", exc)
+        detail = "Telegram не принял фото" if exc.status_code == 422 else "бот сейчас недоступен — попробуйте позже"
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+
+
+# Документ больше 20 МБ бот потом не скачает (getFile) — админка его не откроет.
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
+
+
+async def store_document(file: UploadFile) -> dict:
+    """Документ из веба → Telegram. Картинка уходит фотографией (как фото,
+    присланное боту: превью в списке), остальное — файлом как есть."""
+    data = await file.read(MAX_DOCUMENT_BYTES + 1)
+    if not data:
+        raise HTTPException(status_code=422, detail="пустой файл")
+    if len(data) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="файл больше 20 МБ — Telegram такое боту не отдаст")
+    photo_type = _photo_type(data) if len(data) <= MAX_PHOTO_BYTES else None
+    name = file.filename or "document"
+    try:
+        if photo_type:
+            return await upload_file(data, name, photo_type)
+        return await upload_file(data, name, file.content_type or "application/octet-stream", as_document=True)
+    except BotMediaError as exc:
+        log.warning("загрузка документа: %s", exc)
+        detail = "Telegram не принял файл" if exc.status_code == 422 else "бот сейчас недоступен — попробуйте позже"
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc

@@ -15,6 +15,7 @@ from app.web.deps import NotLoggedIn
 from app.jobs import start_jobs
 from app.logger import setup_logging
 from app.routers import (
+    access,
     alerts,
     announcements,
     assistant,
@@ -22,6 +23,7 @@ from app.routers import (
     cars,
     commands,
     documents,
+    driver_documents,
     drivers,
     fines,
     maintenance,
@@ -114,9 +116,11 @@ app.include_router(outbox.router, tags=["outbox"])
 app.include_router(outbound.router, tags=["outbound"])
 app.include_router(announcements.router, tags=["announcements"])
 app.include_router(documents.router, tags=["documents"])
+app.include_router(driver_documents.router, tags=["driver-documents"])
 app.include_router(photo_inspections.router, tags=["photo-inspections"])
 app.include_router(media.router, tags=["media"])
 app.include_router(audit.router, tags=["audit"])
+app.include_router(access.router, tags=["access"])
 app.include_router(web_session.router, tags=["web-session"])
 app.include_router(admin.router, tags=["admin"])
 

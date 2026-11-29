@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_core
+from app.config import settings
 from app.db.session import get_session
 from app.domain import reports as reports_domain
-from contracts import CarDriverRow, CarTotalRow, DriverTotalRow, UpcomingRow
+from contracts import CarDriverRow, CarTotalRow, DriverTotalRow, TodayPaymentRow, UpcomingRow
 
 router = APIRouter()
 
@@ -89,4 +90,23 @@ async def by_car(
     return [
         CarTotalRow(car_id=t.car_id, plate=t.plate, payments_count=t.count, total=t.total)
         for t in totals
+    ]
+
+
+@router.get("/today-payments", response_model=list[TodayPaymentRow])
+async def today_payments(
+    now: datetime | None = Query(default=None),
+    session: AsyncSession = Depends(get_session),
+    _: str = Depends(require_core),
+) -> list[TodayPaymentRow]:
+    """Дашборд: кто должен заплатить сегодня (по графику) и заплатил ли."""
+    now = now or datetime.now(timezone.utc)
+    rows = await reports_domain.today_payments(session, now, settings.timezone)
+    return [
+        TodayPaymentRow(
+            driver_id=r.driver_id, driver_name=r.name, car_id=r.car_id, car_plate=r.car_plate,
+            due_at=r.due_at, amount_due=r.amount_due, paid_today=r.paid_today,
+            debt_now=r.debt_now, overdue_days=r.overdue_days, status=r.status,
+        )
+        for r in rows
     ]

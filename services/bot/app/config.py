@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # публикуется; защищён CORE_API_TOKEN.
     media_host: str = Field(default="0.0.0.0", alias="BOT_MEDIA_HOST")
     media_port: int = Field(default=8081, alias="BOT_MEDIA_PORT")
+    # Куда бот тихо отправляет фото из веб-админки, чтобы получить file_id
+    # (сообщение сразу удаляется). Пусто — первый из ADMIN_IDS.
+    media_upload_chat_id: int | None = Field(default=None, alias="BOT_MEDIA_UPLOAD_CHAT_ID")
     # SOCKS/HTTP-прокси для сессии бота к Telegram. Пусто → прямое соединение
     # (прод). Задаётся только там, где api.telegram.org недоступен напрямую
     # (dev — через SOCKS-туннель), формат socks5://host:port.

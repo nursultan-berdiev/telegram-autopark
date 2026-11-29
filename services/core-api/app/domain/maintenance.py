@@ -98,6 +98,15 @@ async def mark_done(
     return item
 
 
+async def delete_item(session: AsyncSession, car_id: int, mtype: str) -> bool:
+    item = await get_item(session, car_id, mtype)
+    if item is None:
+        return False
+    await session.delete(item)
+    await session.commit()
+    return True
+
+
 def over_km(item: MaintenanceItem, car_state: CarState | None) -> Decimal | None:
     if car_state is None or car_state.odometer_km is None:
         return None

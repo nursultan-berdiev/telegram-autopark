@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useApi } from "../lib/hooks";
 import { api } from "../lib/api";
 import { Async, Card } from "../components/ui";
-import type { Car, Driver, Invitation } from "../lib/types";
+import DriverCard from "../components/DriverCard";
+import type { Car, DriverOverview, Invitation } from "../lib/types";
+import { useCan } from "../lib/auth";
 
 function InviteDriver() {
   const freeCars = useApi<Car[]>("/cars?free=true");
@@ -55,31 +57,40 @@ function InviteDriver() {
 
 export default function Drivers() {
   const [active, setActive] = useState(true);
-  const { data, error, loading } = useApi<Driver[]>(`/drivers?active=${active}`);
+  // ?invite=1 — пришли с кнопки «Добавить водителя» на дашборде: форма сразу открыта.
+  const [params] = useSearchParams();
+  const [inviting, setInviting] = useState(params.get("invite") === "1");
+  const canDrivers = useCan("drivers");
+  const list = useApi<DriverOverview[]>(`/drivers/overview?active=${active}`);
+
   return (
     <>
-      <h1>Водители</h1>
-      <InviteDriver />
-      <div className="tabs">
-        <button className={active ? "active" : ""} onClick={() => setActive(true)}>Активные</button>
-        <button className={!active ? "active" : ""} onClick={() => setActive(false)}>Уволенные</button>
+      <div className="cars-head">
+        <h1>Водители</h1>
+        <div className="head-actions">
+          <div className="seg" role="group" aria-label="Какие водители">
+            <button type="button" aria-pressed={active} className={active ? "active" : ""} onClick={() => setActive(true)}>
+              Работают
+            </button>
+            <button type="button" aria-pressed={!active} className={!active ? "active" : ""} onClick={() => setActive(false)}>
+              Уволенные
+            </button>
+          </div>
+          {canDrivers && (
+            <button type="button" onClick={() => setInviting((v) => !v)}>
+              {inviting ? "Скрыть" : "+ Пригласить водителя"}
+            </button>
+          )}
+        </div>
       </div>
-      <Async loading={loading} error={error} data={data} empty="Нет водителей">
+      {inviting && canDrivers && <InviteDriver />}
+      <Async loading={list.loading} error={list.error} data={list.data} empty={active ? "Работающих водителей нет" : "Уволенных нет"}>
         {(rows) => (
-          <table>
-            <thead>
-              <tr><th>Имя</th><th>Телефон</th><th>Машина</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((d) => (
-                <tr key={d.id}>
-                  <td><Link to={`/drivers/${d.id}`}>{d.full_name}</Link></td>
-                  <td>{d.phone ?? "—"}</td>
-                  <td>{d.car_plate ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="car-grid">
+            {rows.map((d) => (
+              <DriverCard key={d.id} d={d} />
+            ))}
+          </div>
         )}
       </Async>
     </>

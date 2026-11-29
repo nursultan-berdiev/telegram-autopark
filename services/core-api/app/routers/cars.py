@@ -4,11 +4,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.db.models import (
     Car,
     CarStatus,
@@ -22,8 +22,11 @@ from app.db.session import get_session
 from app.domain import car_overview
 from app.domain import cars as cars_service
 from app.domain import drivers as drivers_service
+from app.domain import edits
 from app.errors import Conflict, NotFound
-from contracts import CarCreate, CarDTO, CarOverviewDTO
+from app.routers._dto import file_rev
+from app.routers.media import store_photo
+from contracts import CarCreate, CarDTO, CarOverviewDTO, CarUpdate
 
 router = APIRouter()
 
@@ -46,6 +49,16 @@ def _car_dto(car: Car, driver: Driver | None) -> CarDTO:
         created_at=_utc(car.created_at),
         driver_id=driver.id if driver else None,
         driver_name=driver.full_name if driver else None,
+        photo_rev=file_rev(car.photo_file_id),
+        year=car.year,
+        color=car.color,
+        vin=car.vin,
+        sts_number=car.sts_number,
+        registered_owner=car.registered_owner,
+        fuel_type=car.fuel_type,
+        transmission=car.transmission,
+        osago_until=car.osago_until,
+        note=car.note,
     )
 
 
@@ -73,6 +86,7 @@ def _overview_dto(card: car_overview.CarCard) -> CarOverviewDTO:
         model=car.model,
         status=car.status.value,
         has_photo=bool(car.photo_file_id),
+        photo_rev=file_rev(car.photo_file_id),
         driver_id=driver.id if driver else None,
         driver_name=driver.full_name if driver else None,
         last_payment_at=_utc(paid.paid_at or paid.created_at) if paid else None,
@@ -108,7 +122,7 @@ async def overview(
 async def create_car(
     payload: CarCreate,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> CarDTO:
     plate = payload.plate.strip().upper()  # нормализация номера — как в боте
     if await cars_service.plate_exists(session, plate):
@@ -121,6 +135,44 @@ async def create_car(
         photo_path=payload.photo_path,
     )
     return _car_dto(car, None)
+
+
+@router.patch("/{car_id}", response_model=CarDTO)
+async def update_car(
+    car_id: int,
+    payload: CarUpdate,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("cars")),
+) -> CarDTO:
+    """Правка номера и марки. Позицию, пробег и онлайн ведёт Traccar — их тут нет.
+
+    Имя устройства в самом Traccar от этого не меняется: это его собственные данные.
+    """
+    car = await cars_service.get_car(session, car_id)
+    if car is None:
+        raise NotFound(f"машина {car_id} не найдена")
+    car = await edits.update_car(session, car, payload.model_dump(exclude_unset=True))
+    drivers = await drivers_service.active_by_car(session, [car.id])
+    return _car_dto(car, drivers.get(car.id))
+
+
+@router.put("/{car_id}/photo", response_model=CarDTO)
+async def replace_photo(
+    car_id: int,
+    file: UploadFile,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("cars")),
+) -> CarDTO:
+    """Замена основного фото машины из веб-админки."""
+    car = await cars_service.get_car(session, car_id)
+    if car is None:
+        raise NotFound(f"машина {car_id} не найдена")
+    car.photo_file_id = await store_photo(file)
+    car.photo_path = None  # файла на диске нет — как у фото, присланного боту
+    await session.commit()
+    await session.refresh(car)
+    drivers = await drivers_service.active_by_car(session, [car.id])
+    return _car_dto(car, drivers.get(car.id))
 
 
 @router.get("/{car_id}", response_model=CarDTO)
@@ -157,7 +209,7 @@ async def _history_counters(session: AsyncSession, car_id: int) -> dict[str, int
 async def delete_car(
     car_id: int,
     session: AsyncSession = Depends(get_session),
-    _: int = Depends(require_admin_actor),
+    _: int = Depends(require_perm("cars")),
 ) -> None:
     car = await cars_service.get_car(session, car_id)
     if car is None:

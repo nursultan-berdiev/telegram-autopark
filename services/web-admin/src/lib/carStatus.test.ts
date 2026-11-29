@@ -6,7 +6,7 @@ const NOW = new Date(2026, 10, 14, 12, 0); // 14.11.2026, местное вре�
 
 function car(over: Partial<CarOverview> = {}): CarOverview {
   return {
-    id: 1, plate: "01KG195API", model: "Honda Stream", status: "occupied", has_photo: false,
+    id: 1, plate: "01KG195API", model: "Honda Stream", status: "occupied", has_photo: false, photo_rev: null,
     driver_id: 5, driver_name: "Иванов", last_payment_at: null, last_payment_amount: null,
     next_payment_due: null, payment_overdue_days: 0, payment_debt: "0", online: true,
     engine_blocked: false, block_status: null, block_source: null, last_inspection_at: null,
@@ -51,5 +51,6 @@ describe("карточка машины", () => {
     const tomorrow = car({ inspection_due_on: "2026-11-15", inspection_days_left: 1 });
     expect(inspectionDue(tomorrow, NOW).text).toBe("нужно сделать завтра");
     expect(inspectionDue(car(), NOW).text).toBe("следующий до 20.11");
+    expect(inspectionDue(none, NOW, "нет машины").text).toBe("не нужен: нет машины"); // водитель без машины
   });
 });

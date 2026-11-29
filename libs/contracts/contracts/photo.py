@@ -65,3 +65,4 @@ class PhotoStatusDTO(DTO):
     overdue_days: int
     last_inspection_id: int | None = None
     last_inspection_at: datetime | None = None
+    days_left: int | None = None  # до срока по календарю парка; <0 — просрочен

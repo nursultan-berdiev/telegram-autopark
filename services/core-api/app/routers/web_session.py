@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import require_csrf
 from app.config import settings
+from app.db.session import get_session
+from app.domain.access import get_access
 from app.web.deps import current_admin
 from app.web.session import COOKIE_NAME
 
@@ -20,12 +23,23 @@ router = APIRouter()
 class WhoAmIDTO(BaseModel):
     tg_user_id: int
     is_admin: bool
+    name: str | None = None
+    is_owner: bool = False
+    # Разделы, где можно править; SPA прячет по ним кнопки, решает сервер.
+    permissions: list[str] = []
 
 
 @router.get("/whoami", response_model=WhoAmIDTO)
-async def whoami(tg: int = Depends(current_admin)) -> WhoAmIDTO:
-    """Проверка веб-сессии для SPA: кто вошёл. Без входа — JSON 401."""
-    return WhoAmIDTO(tg_user_id=tg, is_admin=True)
+async def whoami(
+    tg: int = Depends(current_admin), session: AsyncSession = Depends(get_session)
+) -> WhoAmIDTO:
+    """Проверка веб-сессии для SPA: кто вошёл и что ему можно. Без входа — JSON 401."""
+    access = await get_access(session, tg)
+    assert access is not None  # current_admin уже проверил доступ
+    return WhoAmIDTO(
+        tg_user_id=tg, is_admin=True, name=access.name,
+        is_owner=access.is_owner, permissions=access.granted(),
+    )
 
 
 @router.post("/web-logout", status_code=204, response_model=None)

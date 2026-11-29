@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import require_admin_actor, require_core
+from app.auth import require_core, require_perm
 from app.config import settings
 from app.db.session import get_session
 from app.domain import cars as cars_service
@@ -35,7 +35,7 @@ def _utc(dt: datetime | None) -> datetime | None:
 async def create_invitation(
     payload: InvitationCreate,
     session: AsyncSession = Depends(get_session),
-    actor: int = Depends(require_admin_actor),
+    actor: int = Depends(require_perm("drivers")),
 ) -> InvitationDTO:
     car = await cars_service.get_car(session, payload.car_id)
     if car is None:

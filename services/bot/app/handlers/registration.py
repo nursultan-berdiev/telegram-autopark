@@ -11,6 +11,7 @@ from aiogram.types import Message, ReplyKeyboardRemove
 from app.client import ApiClient, ApiError
 from app.config import settings
 from app.keyboards.admin import admin_menu
+from app.handlers.driver_documents import start_documents
 from app.keyboards.drivers import share_phone_kb
 from app.middlewares.role import Role, RoleMiddleware
 from app.states.registration import Registration
@@ -79,7 +80,7 @@ async def start_by_invite(
     await state.set_state(Registration.full_name)
     await message.answer(
         f"Добро пожаловать! Регистрация водителя на машину <b>{car_title}</b>.\n\n"
-        "Шаг 1 из 4. Введите ФИО полностью (например, Иванов Иван Иванович)."
+        "Шаг 1 из 5. Введите ФИО полностью (например, Иванов Иван Иванович)."
     )
 
 
@@ -92,7 +93,7 @@ async def reg_full_name(message: Message, state: FSMContext) -> None:
     await state.update_data(full_name=full_name)
     await state.set_state(Registration.phone)
     await message.answer(
-        "Шаг 2 из 4. Отправьте номер телефона кнопкой ниже или введите вручную.",
+        "Шаг 2 из 5. Отправьте номер телефона кнопкой ниже или введите вручную.",
         reply_markup=share_phone_kb(),
     )
 
@@ -116,7 +117,7 @@ async def _save_phone(message: Message, state: FSMContext, phone: str) -> None:
     await state.update_data(phone=phone)
     await state.set_state(Registration.inn)
     await message.answer(
-        "Шаг 3 из 4. Введите ваш ИНН.", reply_markup=ReplyKeyboardRemove()
+        "Шаг 3 из 5. Введите ваш ИНН.", reply_markup=ReplyKeyboardRemove()
     )
 
 
@@ -129,7 +130,7 @@ async def reg_inn(message: Message, state: FSMContext) -> None:
         return
     await state.update_data(inn=digits)
     await state.set_state(Registration.selfie)
-    await message.answer("Шаг 4 из 4. Пришлите ваше селфи (фотографию).")
+    await message.answer("Шаг 4 из 5. Пришлите ваше селфи (фотографию).")
 
 
 @router.message(Registration.selfie, F.photo)
@@ -188,6 +189,13 @@ async def reg_selfie(
     # Уведомление администраторам о новом водителе (FR-REG-4). Кто именно
     # выдал приглашение, API боту не сообщает — оповещаем всех админов.
     await _notify_admins(bot, driver, car_plate)
+
+    await start_documents(
+        message,
+        state,
+        intro="Шаг 5 из 5. Остался последний шаг — фото документов: "
+        "паспорт и водительское удостоверение, по две стороны.",
+    )
 
 
 @router.message(Registration.selfie)

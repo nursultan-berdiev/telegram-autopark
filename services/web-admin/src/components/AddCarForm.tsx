@@ -44,7 +44,7 @@ export default function AddCarForm({ onAdded }: { onAdded: () => void }) {
         </button>
         {err && <span className="error">{err}</span>}
       </form>
-      <p className="muted hint">Фото машины добавляется через бота (в вебе пока только текст).</p>
+      <p className="muted hint">Фото и остальные данные — на странице машины после добавления: значок камеры на фото, карандаш в блоках.</p>
     </Card>
   );
 }
