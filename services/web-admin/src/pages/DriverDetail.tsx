@@ -17,6 +17,7 @@ import { INSPECTION_ANGLES } from "../lib/inspection";
 import { money, shortDate } from "../lib/carStatus";
 import type {
   CarOverview,
+  DriverCarTotal,
   DriverDocument,
   DriverOverview,
   DriverWithStats,
@@ -28,21 +29,19 @@ import type {
 } from "../lib/types";
 
 function FinesList({ driverId }: { driverId: number }) {
-  const rows = useApi<Fine[]>(`/fines?driver_id=${driverId}&only_unpaid=false`);
+  const rows = useApi<Fine[]>(`/fines?driver_id=${driverId}&only_unpaid=true`);
   return (
-    <Async loading={rows.loading} error={rows.error} data={rows.data} empty="Штрафов нет">
+    <Async loading={rows.loading} error={rows.error} data={rows.data} empty="Неоплаченных штрафов нет">
       {(list) => (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Нарушение</th><th>Сумма</th><th>Выписан</th><th>Статус</th><th>Оплачен</th></tr></thead>
+            <thead><tr><th>Нарушение</th><th>Сумма</th><th>Выписан</th></tr></thead>
             <tbody>
               {list.map((f) => (
-                <tr key={f.id} className={f.paid_at ? "" : "overdue"}>
+                <tr key={f.id} className="overdue">
                   <td><Link to={`/fines/${f.id}`}>{fineTitle(f)}</Link></td>
                   <td>{money(payNow(f))}</td>
                   <td>{fmtDate(f.issued_at)}</td>
-                  <td>{f.status === "paid" ? "оплачен" : "не оплачен"}</td>
-                  <td>{f.paid_at ? fmtDate(f.paid_at) : "нет"}</td>
                 </tr>
               ))}
             </tbody>
@@ -53,7 +52,29 @@ function FinesList({ driverId }: { driverId: number }) {
   );
 }
 
-function PaymentsList({ driverId }: { driverId: number }) {
+function PaymentsTable({ list }: { list: Payment[] }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>Когда оплачено</th><th>Сумма</th><th>Статус</th><th>Записана</th><th></th></tr></thead>
+        <tbody>
+          {list.map((p) => (
+            <tr key={p.id}>
+              <td>{fmtDate(p.paid_at ?? p.created_at)}</td>
+              <td><PaymentSum p={p} /></td>
+              <td><ToneChip label={paymentState(p)} /></td>
+              <td className="muted">{fmtDate(p.created_at)}</td>
+              <td><Link to={`/payments/${p.id}`}>{p.receipt_kind === "cash" ? "Открыть" : "Сверить с чеком"}</Link></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Оплаты по каждой машине отдельно: вернувшийся водитель платит уже за другую.
+function PaymentsList({ driverId, byCar }: { driverId: number; byCar: DriverCarTotal[] }) {
   const rows = useApi<Payment[]>(`/drivers/${driverId}/payments`);
   const pending = (rows.data ?? []).filter((p) => p.needs_recalc).length;
   return (
@@ -61,25 +82,39 @@ function PaymentsList({ driverId }: { driverId: number }) {
       <RecalcPanel driverId={driverId} pending={pending} onDone={rows.reload} />
       <Async loading={rows.loading} error={rows.error} data={rows.data} empty="Оплат не было">
         {(list) => (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Когда оплачено</th><th>Сумма</th><th>Статус</th><th>Чек принят</th><th></th></tr></thead>
-              <tbody>
-                {list.map((p) => (
-                  <tr key={p.id}>
-                    <td>{fmtDate(p.paid_at ?? p.created_at)}</td>
-                    <td><PaymentSum p={p} /></td>
-                    <td><ToneChip label={paymentState(p)} /></td>
-                    <td className="muted">{fmtDate(p.created_at)}</td>
-                    <td><Link to={`/payments/${p.id}`}>Сверить с чеком</Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {byCar.map((c) => {
+              const mine = list.filter((p) => p.car_id === c.car_id);
+              return (
+                <section key={c.car_id ?? "none"} className="pay-group">
+                  <h3>
+                    {c.car_plate ?? "Машина удалена"}
+                    <span className="muted"> · {c.is_current ? "сейчас" : "раньше"} · {money(c.total)}, оплат: {c.payments_count}</span>
+                  </h3>
+                  {mine.length > 0 ? <PaymentsTable list={mine} /> : <p className="muted">За эту машину оплат ещё не было.</p>}
+                </section>
+              );
+            })}
+          </>
         )}
       </Async>
     </>
+  );
+}
+
+function InspectionRows({ list }: { list: PhotoInspection[] }) {
+  return (
+    <div className="insp-history">
+      {list.map((i) => (
+        <div key={i.id} className="insp-row">
+          <Link className="insp-row-pick" to={`/photo-inspections/${i.id}`}>
+            <b>{fmtDate(i.created_at)}</b>
+            <span className="muted"> · {i.car_plate ?? "машина удалена"}</span>
+            {i.has_issues && <span className="chip bad insp-issues">замечания</span>}
+          </Link>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -142,7 +177,11 @@ export default function DriverDetail() {
   const d = overview.data?.find((x) => String(x.id) === id) ?? null;
   const car = d?.car_id ? (cars.data?.find((c) => c.id === d.car_id) ?? null) : null;
   const list = inspections.data ?? [];
-  const latest = list[0] ?? null;
+  // Осмотры прежних машин отдельно: иначе они выглядят осмотрами нынешней.
+  const here = d?.car_id ? list.filter((i) => i.car_id === d.car_id) : list;
+  const past = list.filter((i) => !here.includes(i));
+  const latest = here[0] ?? null;
+  const byCar = detail.data?.stats.by_car ?? [];
 
   const reload = () => {
     detail.reload();
@@ -210,9 +249,9 @@ export default function DriverDetail() {
               </div>
 
               <div className="car-col">
-                <PaymentCard drv={drv} schedule={schedule.data} onSaved={() => {
+                <PaymentCard drv={drv} schedule={schedule.data} byCar={byCar} onSaved={() => {
                   schedule.reload();
-                  overview.reload();
+                  reload();
                 }} />
                 <PhotoCard drv={drv} onSaved={reload}>
                   {latest && (
@@ -222,18 +261,12 @@ export default function DriverDetail() {
                       ))}
                     </Link>
                   )}
-                  {list.length > 0 && (
-                    <div className="insp-history">
-                      {list.map((i) => (
-                        <div key={i.id} className="insp-row">
-                          <Link className="insp-row-pick" to={`/photo-inspections/${i.id}`}>
-                            <b>{fmtDate(i.created_at)}</b>
-                            <span className="muted"> · {i.car_plate ?? "машина удалена"}</span>
-                            {i.has_issues && <span className="chip bad insp-issues">замечания</span>}
-                          </Link>
-                        </div>
-                      ))}
-                    </div>
+                  {here.length > 0 && <InspectionRows list={here} />}
+                  {past.length > 0 && (
+                    <details className="insp-past">
+                      <summary>На прежних машинах: {past.length}</summary>
+                      <InspectionRows list={past} />
+                    </details>
                   )}
                 </PhotoCard>
               </div>
@@ -244,7 +277,7 @@ export default function DriverDetail() {
                 <FinesList driverId={drv.id} />
               </Collapsible>
               <Collapsible title={`История оплат · ${drv.payments_count}`}>
-                <PaymentsList driverId={drv.id} />
+                <PaymentsList key={drv.payments_count} driverId={drv.id} byCar={byCar} />
               </Collapsible>
               {detail.data && (
                 <Collapsible title="Сообщения от бота">

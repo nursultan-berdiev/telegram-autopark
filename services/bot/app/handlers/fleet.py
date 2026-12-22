@@ -185,7 +185,7 @@ async def fines_list(
 
     if not fines:
         await query.message.answer(
-            "Штрафов нет.",
+            "Неоплаченных штрафов нет.",
             reply_markup=InlineKeyboardBuilder()
             .button(
                 text="➕ Добавить штраф",
@@ -211,7 +211,7 @@ async def fines_list(
         ],
     )
     await query.message.answer(
-        list_header("Штрафы", fines, index, pages), reply_markup=markup
+        list_header("Неоплаченные штрафы", fines, index, pages), reply_markup=markup
     )
     await query.answer()
 

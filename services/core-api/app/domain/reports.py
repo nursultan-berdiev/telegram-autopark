@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -10,14 +11,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.db.models import Car, Driver, Payment, PaymentSchedule
+from app.domain import payments as payments_domain
 from app.domain.schedules import due_summary, fmt_money, schedule_status
+
+# Строка водителя без машины и без оплат: в выписке он всё равно есть.
+_NO_PAYMENTS = payments_domain.CarPaid(None, None, False, 0, Decimal(0))
 
 
 @dataclass
 class DriverTotal:
     driver_id: int
     name: str
+    car_id: int | None
     car_plate: str
+    is_current: bool  # ездит на ней сейчас
     total: float
     count: int
 
@@ -92,28 +99,23 @@ async def upcoming_payments(
 
 
 async def statement_by_driver(session: AsyncSession) -> list[DriverTotal]:
-    """Выписка по оплатам в разрезе водителей (FR-RPT-3)."""
-    rows = await session.execute(
-        select(
-            Driver,
-            Car,
-            func.coalesce(func.sum(Payment.amount), 0),
-            func.count(Payment.id),
-        )
-        .join(Car, Driver.car_id == Car.id, isouter=True)
-        .join(Payment, Payment.driver_id == Driver.id, isouter=True)
-        .group_by(Driver.id, Car.id)
-        .order_by(Driver.full_name)
+    """Выписка по водителям: отдельная строка на каждую машину, текущая первой (FR-RPT-3)."""
+    by_car = await payments_domain.paid_by_car(session)
+    drivers = await session.execute(
+        select(Driver.id, Driver.full_name).order_by(Driver.full_name, Driver.id)
     )
     return [
         DriverTotal(
-            driver_id=driver.id,
-            name=driver.full_name,
-            car_plate=car.plate if car else "—",
-            total=float(total),
-            count=int(count),
+            driver_id=driver_id,
+            name=name,
+            car_id=row.car_id,
+            car_plate=row.plate or "—",
+            is_current=row.is_current,
+            total=float(row.total),
+            count=row.count,
         )
-        for driver, car, total, count in rows.all()
+        for driver_id, name in drivers.all()
+        for row in by_car.get(driver_id, [_NO_PAYMENTS])
     ]
 
 
@@ -153,7 +155,7 @@ async def build_snapshot(session: AsyncSession) -> str:
     else:
         lines.append("- нет назначенных графиков")
 
-    lines += ["", "Суммы оплат по водителям:"]
+    lines += ["", "Суммы оплат по водителям (за каждую машину отдельно):"]
     for r in by_driver:
         lines.append(f"- {r.name} ({r.car_plate}): всего {r.total} за {r.count} платеж.")
 
@@ -202,8 +204,6 @@ async def today_payments(session: AsyncSession, now: datetime, tz: str) -> list[
     сегодня заплатил: после оплаты срок уезжает вперёд, и без этого водитель
     пропал бы из списка в момент, когда заплатил. Сначала не платившие.
     """
-    from app.domain import payments as payments_domain  # payments → reports не импортирует
-
     paid: dict[int, tuple[str | None, str | None, float]] = {}
     for driver_id, name, plate, amount in await payments_domain.paid_today(session, tz, now=now):
         _, _, before = paid.get(driver_id, (None, None, 0.0))

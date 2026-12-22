@@ -9,30 +9,26 @@ import { ActionButton, Async, fmtDate } from "../ui";
 import type { Fine } from "../../lib/types";
 
 export default function FinesTab({ carId }: { carId: string }) {
-  const fines = useApi<Fine[]>(`/cars/${carId}/fines`);
+  const fines = useApi<Fine[]>(`/cars/${carId}/fines?only_unpaid=true`);
   const { driverById } = useFleetNames();
   return (
     <>
       <div className="tab-tools">
         <NewFine carId={carId} drivers={[...driverById.values()]} onCreated={fines.reload} />
       </div>
-      <Async loading={fines.loading} error={fines.error} data={fines.data} empty="Штрафов нет">
+      <Async loading={fines.loading} error={fines.error} data={fines.data} empty="Неоплаченных штрафов нет">
       {(rows) => (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Нарушение</th><th>Сумма</th><th>Выписан</th><th>Статус</th><th>Оплачен</th><th></th></tr></thead>
+            <thead><tr><th>Нарушение</th><th>Сумма</th><th>Выписан</th><th></th></tr></thead>
             <tbody>
               {rows.map((f) => (
-                <tr key={f.id} className={f.paid_at ? "" : "overdue"}>
+                <tr key={f.id} className="overdue">
                   <td><Link to={`/fines/${f.id}`}>{fineTitle(f)}</Link></td>
                   <td>{money(payNow(f))}</td>
                   <td>{fmtDate(f.issued_at)}</td>
-                  <td>{f.status === "paid" ? "оплачен" : "не оплачен"}</td>
-                  <td>{f.paid_at ? fmtDate(f.paid_at) : "нет"}</td>
                   <td className="row-actions">
-                    {!f.paid_at && (
-                      <ActionButton perm="fines" icon="paid" label="Отметить оплаченным" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={fines.reload} />
-                    )}
+                    <ActionButton perm="fines" icon="paid" label="Отметить оплаченным" onAction={() => api.post(`/fines/${f.id}/pay`)} onDone={fines.reload} />
                     <ActionButton perm="fines"
                       icon="trash"
                       label="Удалить штраф"

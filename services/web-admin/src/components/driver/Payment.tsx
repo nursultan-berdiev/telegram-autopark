@@ -5,41 +5,44 @@ import { api } from "../../lib/api";
 import { useCan } from "../../lib/auth";
 import { inspectionDue, lastInspection, lastPayment, money, paymentDue } from "../../lib/carStatus";
 import { dayStr, toPatch } from "../../lib/fields";
-import { parkDate, PERIODS, scheduleBody } from "../../lib/schedule";
-import type { DriverOverview, ScheduleWithStatus } from "../../lib/types";
+import { addDays, debtDays, parkDate, PERIODS, scheduleBody, workingDay } from "../../lib/schedule";
+import type { DriverCarTotal, DriverOverview, ScheduleWithStatus } from "../../lib/types";
 import { ToneLine } from "../CarPhoto";
 import { EditTools, InlineError, Row, useInline } from "../Inline";
 import { Card } from "../ui";
+import { DebtActions } from "./Debt";
 
 const COMPUTED = "Считается из оплат — меняется оплатами и «Пересчитать»";
 
 export function PaymentCard({
   drv,
   schedule,
+  byCar,
   onSaved,
 }: {
   drv: DriverOverview;
   schedule: ScheduleWithStatus | null;
+  byCar: DriverCarTotal[];
   onSaved: () => void;
 }) {
   const can = useCan("payments") && drv.active;
-  const s = schedule?.schedule ?? null;
-  const ed = useInline(
-    {
-      period: s?.period ?? "daily",
-      interval_days: s?.interval_days != null ? String(s.interval_days) : "7",
-      amount: s?.amount ?? "",
-      next_due_date: s?.next_due_date ? parkDate(new Date(s.next_due_date)) : parkDate(new Date()),
-    },
-    async (changed) => {
-      // Сервер принимает условия целиком: недостающее берём из текущих.
-      const current = { period: s?.period ?? "daily", interval_days: String(s?.interval_days ?? 7), amount: s?.amount ?? "", next_due_date: s?.next_due_date ? parkDate(new Date(s.next_due_date)) : parkDate(new Date()) };
-      const merged = { ...current, ...changed };
-      const { amount } = toPatch({ amount: merged.amount }, { amount: "decimal" }, { amount: "Сумма" });
-      await api.put(`/drivers/${drv.id}/schedule`, scheduleBody({ ...merged, amount: String(amount ?? "") }));
-      onSaved();
-    },
-  );
+  // График, остановленный увольнением, вернувшемуся водителю не показываем: нужен новый.
+  const s = schedule?.schedule && (schedule.schedule.active || !drv.active) ? schedule.schedule : null;
+  const state = schedule?.status ?? null;
+  const current = {
+    period: s?.period ?? "daily",
+    interval_days: String(s?.interval_days ?? 7),
+    amount: s?.amount ?? "",
+    // В день, когда взял машину, не платит: первый срок — следующий рабочий день.
+    next_due_date: s?.next_due_date ? parkDate(new Date(s.next_due_date)) : workingDay(addDays(parkDate(new Date()), 1)),
+  };
+  const ed = useInline(current, async (changed) => {
+    // Сервер принимает условия целиком: недостающее берём из текущих.
+    const merged = { ...current, ...changed };
+    const { amount } = toPatch({ amount: merged.amount }, { amount: "decimal" }, { amount: "Сумма" });
+    await api.put(`/drivers/${drv.id}/schedule`, scheduleBody({ ...merged, amount: String(amount ?? "") }));
+    onSaved();
+  });
   const custom = (ed.editing ? ed.value("period") : s?.period) === "custom";
   const periodLabel = PERIODS.find((p) => p.value === s?.period)?.label ?? s?.period;
   const paid = s ? Number(s.paid_in_period) : 0;
@@ -49,7 +52,7 @@ export function PaymentCard({
         <Row ed={ed} label="Период" name="period" type="select" options={PERIODS} view={s ? periodLabel : null} />
         {custom && <Row ed={ed} label="Интервал, дней" name="interval_days" type="number" view={s?.interval_days} />}
         <Row ed={ed} label="Сумма за период" name="amount" type="decimal" placeholder="1800" view={s ? money(s.amount) : null} />
-        <Row ed={ed} label="Следующий срок" name="next_due_date" type="date" view={s?.next_due_date ? `${dayStr(s.next_due_date)}, до 22:00` : null} />
+        <Row ed={ed} label="Следующий срок" name="next_due_date" type="date" view={s?.next_due_date ? `${dayStr(state?.next_due_date ?? s.next_due_date)}, до 22:00` : null} />
         {s && (
           <>
             <Row ed={ed} label="Внесено в период" view={money(s.paid_in_period)} lock={COMPUTED} />
@@ -61,17 +64,29 @@ export function PaymentCard({
             />
           </>
         )}
+        {state?.is_overdue && <Row ed={ed} label="Долг за" view={debtDays(state.debt_dates)} lock={COMPUTED} />}
         <Row ed={ed} label="Последняя" view={<ToneLine line={lastPayment(drv)} />} lock={COMPUTED} />
+        {byCar.length > 1 &&
+          byCar.map((c) => (
+            <Row
+              key={c.car_id ?? "none"}
+              ed={ed}
+              label={c.car_plate ?? "Удалённая"}
+              view={<>{money(c.total)}<span className="muted"> · оплат: {c.payments_count}{c.is_current ? "" : " · раньше"}</span></>}
+              lock={COMPUTED}
+            />
+          ))}
         <Row ed={ed} label="Всего" view={<>{money(drv.total_paid)}<span className="muted"> · оплат: {drv.payments_count}</span></>} lock={COMPUTED} />
       </dl>
       {ed.editing && s && (
         <p className="muted hint inline-hint">
-          Новые условия начинают график заново с этого момента
+          Поменяли только срок — внесённое сохранится. Новый период или сумма начинают график заново
           {paid > 0 ? `: внесённые в текущий период ${money(s.paid_in_period)} обнулятся` : ""}. Правка одной оплаты — на странице оплаты.
         </p>
       )}
       {!drv.active && <p className="muted hint">Водитель уволен — график остановлен.</p>}
       <InlineError ed={ed} />
+      {!ed.editing && <DebtActions drv={drv} state={drv.active ? state : null} onDone={onSaved} />}
     </Card>
   );
 }

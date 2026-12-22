@@ -132,6 +132,7 @@ export interface Payment {
   edited_at: string | null;
   edited_by: number | null;
   note: string | null; // зачем правили
+  created_by: number | null; // кто записал наличные
 }
 
 // GET /payments, /payments/{id} — раздел «Оплаты» (contracts.PaymentAdminDTO).
@@ -157,17 +158,23 @@ export interface ScheduleState {
   is_overdue: boolean;
   summary: string;
   period_label: string;
+  debt_dates: string[]; // за какие сроки долг
+  clear_due_date: string; // куда встанет срок по «Долга нет»
 }
 
-// POST /drivers/{id}/recalculate (contracts.RecalcResultDTO).
-export interface RecalcResult {
-  applied: number;
-  outside: number;
-  delta: string;
+// Перенос срока, наличные (contracts.ScheduleChangeDTO).
+export interface ScheduleChange {
   before: ScheduleState | null;
   after: ScheduleState | null;
   engine: string;
   engine_text: string;
+}
+
+// POST /drivers/{id}/recalculate (contracts.RecalcResultDTO).
+export interface RecalcResult extends ScheduleChange {
+  applied: number;
+  outside: number;
+  delta: string;
 }
 
 // GET /reports/today-payments (contracts.TodayPaymentRow).
@@ -210,9 +217,19 @@ export interface Driver {
   note: string | null;
 }
 
+// Сколько водитель заплатил за одну машину (contracts.DriverCarTotalDTO).
+export interface DriverCarTotal {
+  car_id: number | null;
+  car_plate: string | null; // null — машину удалили
+  is_current: boolean;
+  payments_count: number;
+  total: string;
+}
+
 export interface DriverStats {
   payments_count: number;
   total_paid: string;
+  by_car: DriverCarTotal[]; // текущая машина первой
 }
 
 export interface DriverWithStats {
@@ -230,17 +247,9 @@ export interface Schedule {
   active: boolean;
 }
 
-export interface ScheduleStatus {
-  summary: string;
-  period_label: string;
-  debt_now: string;
-  is_overdue: boolean;
-  next_due_date: string | null;
-}
-
 export interface ScheduleWithStatus {
   schedule: Schedule | null;
-  status: ScheduleStatus | null;
+  status: ScheduleState | null; // null и у остановленного графика
 }
 
 // Соответствует CarStateDTO (libs/contracts/contracts/cars.py).
@@ -360,7 +369,9 @@ export interface FineLive {
 export interface DriverTotalRow {
   driver_id: number;
   driver_name: string;
+  car_id: number | null;
   car_plate: string | null;
+  is_current: boolean;
   payments_count: number;
   total: string;
 }

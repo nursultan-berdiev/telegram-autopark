@@ -25,6 +25,7 @@ SOURCE_BOT = "bot"
 SOURCE_WEB = "web"
 _SCOPE_ACTOR = "audit_actor"
 _SCOPE_SOURCE = "audit_source"
+_SCOPE_DETAILS = "audit_details"
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
@@ -34,11 +35,16 @@ def mark(scope: Scope, actor: int, source: str) -> None:
     scope[_SCOPE_SOURCE] = source
 
 
+def detail(scope: Scope, **values: object) -> None:
+    """Добавить в запись журнала суть действия: что было и что стало."""
+    scope.setdefault(_SCOPE_DETAILS, {}).update(values)
+
+
 async def _record(scope: Scope, status_code: int) -> None:
     route = scope.get("route")
     # Шаблон маршрута (/cars/{car_id}/...) — без конкретных id; сами id в params.
     path = getattr(route, "path", None) or scope.get("path", "")
-    params = dict(scope.get("path_params") or {}) or None
+    params = {**(scope.get("path_params") or {}), **scope.get(_SCOPE_DETAILS, {})} or None
     try:
         async with async_session_maker() as session:
             session.add(

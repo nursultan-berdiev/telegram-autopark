@@ -19,3 +19,8 @@ def aware_utc(dt: datetime) -> datetime:
 def to_park_tz(dt: datetime) -> datetime:
     """Момент в часовом поясе парка (`settings.timezone`); naive считаем UTC."""
     return aware_utc(dt).astimezone(ZoneInfo(settings.timezone))
+
+
+def park_wall_time(dt: datetime) -> datetime:
+    """Время с чека: пояса на нём нет, и это местные часы парка, а не UTC."""
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=ZoneInfo(settings.timezone))

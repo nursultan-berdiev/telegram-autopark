@@ -76,11 +76,11 @@ async def report_by_driver(query: CallbackQuery, api: ApiClient) -> None:
     if not rows:
         await _reply(query, "Нет данных.")
         return
-    lines = ["📄 <b>Выписка по водителям</b>\n"]
+    lines = ["📄 <b>Выписка по водителям</b>", "За каждую машину отдельно.\n"]
     for r in rows:
         who = r["driver_name"]
         if r.get("car_plate"):
-            who += f" ({r['car_plate']})"
+            who += f" ({r['car_plate']}{'' if r['is_current'] else ', раньше'})"
         lines.append(
             f"{who}: {_fmt_money(r['total'])} ({r['payments_count']} платеж.)"
         )

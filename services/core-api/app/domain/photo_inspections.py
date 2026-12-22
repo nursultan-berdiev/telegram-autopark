@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from html import escape
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -150,12 +150,13 @@ async def _schedules_of(session: AsyncSession, ids: list[int]) -> dict[int, Phot
 
 
 async def _last_inspections(session: AsyncSession, ids: list[int]) -> dict[int, PhotoInspection]:
-    """Последний осмотр каждого из водителей — одним запросом."""
+    """Последний осмотр каждого из водителей на его нынешней машине — одним запросом."""
     if not ids:
         return {}
     last_ids = (
         select(func.max(PhotoInspection.id))
-        .where(PhotoInspection.driver_id.in_(ids))
+        .join(Driver, Driver.id == PhotoInspection.driver_id)
+        .where(PhotoInspection.driver_id.in_(ids), PhotoInspection.car_id == Driver.car_id)
         .group_by(PhotoInspection.driver_id)
     )
     rows = await session.scalars(select(PhotoInspection).where(PhotoInspection.id.in_(last_ids)))
@@ -477,9 +478,11 @@ async def last_by_car(session: AsyncSession) -> dict[int, datetime]:
 
 
 async def last_by_driver(session: AsyncSession) -> dict[int, datetime]:
-    """Когда каждый водитель последний раз сдавал фотоконтроль — по любой машине."""
+    """Последний фотоконтроль каждого водителя; у водителя с машиной — этой машины."""
     rows = await session.execute(
         select(PhotoInspection.driver_id, func.max(PhotoInspection.created_at))
+        .join(Driver, Driver.id == PhotoInspection.driver_id)
+        .where(or_(Driver.car_id.is_(None), PhotoInspection.car_id == Driver.car_id))
         .group_by(PhotoInspection.driver_id)
     )
     return {driver_id: at for driver_id, at in rows.all()}

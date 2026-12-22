@@ -73,7 +73,9 @@ async def by_driver(
         DriverTotalRow(
             driver_id=t.driver_id,
             driver_name=t.name,
+            car_id=t.car_id,
             car_plate=None if t.car_plate == "—" else t.car_plate,
+            is_current=t.is_current,
             payments_count=t.count,
             total=t.total,
         )

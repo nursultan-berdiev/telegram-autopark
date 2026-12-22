@@ -18,6 +18,7 @@ def _fine(fine_id: int, car_id: int = 1, **over) -> dict:
     fine = {
         "id": fine_id,
         "car_id": car_id,
+        "driver_id": 9,
         "status": "unpaid",
         "amount": "1000.00",
         "amount_to_pay": "300.00",
@@ -75,6 +76,10 @@ class FakeApi:
         self.calls.append(("fines", car_id))
         return self.data.get("car_fines", [])
 
+    async def driver_fines(self, driver_id: int) -> list[dict]:
+        self.calls.append(("driver_fines", driver_id))
+        return self.data.get("driver_fines", [])
+
     async def fine(self, fine_id: int) -> dict:
         self.calls.append(("fine", fine_id))
         found = self.data.get("by_id", {}).get(fine_id)
@@ -129,24 +134,15 @@ async def test_fleet_screen_reports_api_failure():
 # --- список водителя --------------------------------------------------------
 
 
-async def test_driver_sees_only_own_car():
+async def test_driver_sees_only_own_fines():
+    """На машине ездили и другие: их штрафы новому водителю не показываем."""
     message = FakeMessage(from_user=FakeUser(id=DRIVER_ID))
-    api = FakeApi(car_fines=[_fine(1)])
+    api = FakeApi(driver_fines=[_fine(1)], car_fines=[_fine(1), _fine(2, driver_id=5)])
 
     await screens.my_fines(message, api, {"id": 9, "car_id": 42})
 
-    assert ("fines", 42) in api.calls
-    assert "Ваши штрафы: 1" in message.answers[0]
-
-
-async def test_driver_without_car_gets_a_plain_answer():
-    message = FakeMessage(from_user=FakeUser(id=DRIVER_ID))
-    api = FakeApi()
-
-    await screens.my_fines(message, api, {"id": 9, "car_id": None})
-
-    assert "не закреплена" in message.answers[0]
-    assert api.calls == [], "к API не ходим вовсе"
+    assert api.calls == [("driver_fines", 9)]
+    assert "Ваши неоплаченные штрафы: 1" in message.answers[0]
 
 
 # --- карточка ---------------------------------------------------------------
@@ -164,9 +160,9 @@ async def test_card_shows_details_and_pay_button_for_admin():
     assert "✅ Отметить оплаченным" in _labels(callback.message.markups[0])
 
 
-async def test_driver_cannot_open_a_fine_of_another_car():
+async def test_driver_cannot_open_a_fine_of_previous_driver():
     callback = FakeCallback(from_user=FakeUser(id=DRIVER_ID))
-    api = FakeApi(by_id={7: _fine(7, car_id=99)})
+    api = FakeApi(by_id={7: _fine(7, car_id=42, driver_id=5)})
 
     await screens.show_card(
         callback,
@@ -183,7 +179,7 @@ async def test_driver_cannot_open_a_fine_of_another_car():
 async def test_forged_ref_id_does_not_open_a_foreign_fine():
     """`ref_id` подставляет клиент: сверять принадлежность с ним бессмысленно."""
     callback = FakeCallback(from_user=FakeUser(id=DRIVER_ID))
-    api = FakeApi(by_id={7: _fine(7, car_id=99)})
+    api = FakeApi(by_id={7: _fine(7, car_id=99, driver_id=None)})
 
     await screens.show_card(
         callback,
@@ -210,7 +206,7 @@ async def test_driver_opens_own_fine():
         {"id": 9, "car_id": 42},
     )
 
-    assert callback.message.edits, "своя машина — карточка открывается"
+    assert callback.message.edits, "свой штраф — карточка открывается"
     assert "✅ Отметить оплаченным" not in _labels(callback.message.markups[0])
 
 
@@ -263,10 +259,10 @@ async def test_driver_cannot_page_through_a_foreign_car():
     assert api.calls == []
 
 
-async def test_driver_pages_own_car_ignoring_the_client_value():
-    """Своя машина берётся из роли: подставленный `ref_id` не должен влиять."""
+async def test_driver_pages_own_fines_ignoring_the_client_value():
+    """Водитель берётся из роли: подставленный `ref_id` не должен влиять."""
     callback = FakeCallback(from_user=FakeUser(id=DRIVER_ID))
-    api = FakeApi(car_fines=[_fine(1)])
+    api = FakeApi(driver_fines=[_fine(1)])
 
     await screens.turn_page(
         callback,
@@ -276,8 +272,7 @@ async def test_driver_pages_own_car_ignoring_the_client_value():
         {"id": 9, "car_id": 42},
     )
 
-    assert ("fines", 42) in api.calls
-    assert ("fines", 99) not in api.calls
+    assert api.calls == [("driver_fines", 9)]
 
 
 # --- проверка по кнопке -----------------------------------------------------

@@ -72,13 +72,22 @@ def inspection_label(inspection: dict) -> str:
     return f"⚠️ {when} · есть замечания" if inspection["has_issues"] else f"✅ {when}"
 
 
-def inspections_kb(inspections: list[dict], driver_id: int) -> InlineKeyboardMarkup:
-    """История осмотров водителя и возврат к списку."""
+def inspections_kb(
+    inspections: list[dict], driver_id: int, *, past: int = 0, with_plate: bool = False
+) -> InlineKeyboardMarkup:
+    """История осмотров водителя и возврат к списку; past — сколько было на прежних машинах."""
     builder = InlineKeyboardBuilder()
     for inspection in inspections:
+        plate = inspection.get("car_plate") or "машина удалена"
+        label = inspection_label(inspection)
         builder.button(
-            text=inspection_label(inspection),
+            text=f"{plate} · {label}" if with_plate else label,
             callback_data=PhotoCB(action="open", driver_id=driver_id, insp_id=inspection["id"]),
+        )
+    if past:
+        builder.button(
+            text=f"🗂 На прежних машинах: {past}",
+            callback_data=PhotoCB(action="past", driver_id=driver_id),
         )
     builder.button(text="⬅️ К списку водителей", callback_data=PhotoCB(action="drivers"))
     builder.adjust(1)

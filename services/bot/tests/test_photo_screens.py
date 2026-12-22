@@ -322,7 +322,10 @@ async def test_admin_notification_failure_does_not_break_submission():
 
 async def test_admin_opens_driver_history_and_album():
     callback = Callback(from_user=User(ADMIN_ID))
-    api = FakeApi(photo_inspections=[_inspection(), _inspection(id=8, has_issues=True)])
+    driver = {"driver": {"id": 1, "full_name": "Иванов", "car_id": 7, "car_plate": "01KG007AAA"}}
+    old = _inspection(id=3, car_id=5, car_plate="01KG195API")
+    history = [_inspection(), _inspection(id=8, has_issues=True), old]
+    api = FakeApi(photo_inspections=history, driver=driver)
 
     await screens.show_driver(callback, PhotoCB(action="driver", driver_id=1), api)
 
@@ -331,8 +334,13 @@ async def test_admin_opens_driver_history_and_album():
     assert labels == [
         "✅ 17.10.2026 12:00",
         "⚠️ 17.10.2026 12:00 · есть замечания",
+        "🗂 На прежних машинах: 1",
         "⬅️ К списку водителей",
     ]
+
+    past = Callback(from_user=User(ADMIN_ID))
+    await screens.show_driver(past, PhotoCB(action="past", driver_id=1), api)
+    assert _labels(past.message.markups[0])[0] == "01KG195API · ✅ 17.10.2026 12:00"
 
     api = FakeApi(photo_inspection=_inspection())
     opened = Callback(from_user=User(ADMIN_ID))

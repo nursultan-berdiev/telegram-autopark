@@ -214,7 +214,8 @@ class Payment(Base):
     )  # дата/время из чека (распознано ИИ)
     receipt_file_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
     receipt_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    # "photo" | "document" — чем чек пришёл в Telegram. Пересылать владельцу
+    # "photo" | "document" — чем чек пришёл в Telegram ("cash" — наличные, записал
+    # админ, чека нет). Пересылать владельцу
     # file_id документа через send_photo нельзя (Telegram отвергнет), а чек
     # приходит и фотографией, и файлом (скриншот, PDF из банка).
     receipt_kind: Mapped[str] = mapped_column(
@@ -238,6 +239,7 @@ class Payment(Base):
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     edited_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)  # зачем правили (0031)
+    created_by: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # кто записал наличные
 
     driver: Mapped["Driver"] = relationship(back_populates="payments")
 

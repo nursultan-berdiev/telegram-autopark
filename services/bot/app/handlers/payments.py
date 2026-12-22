@@ -14,6 +14,7 @@ from app.callbacks import PaymentCB
 from app.client import ApiClient, ApiError
 from app.config import settings
 from app.filters import IsDriver
+from app.fines_view import moment
 from app.keyboards.driver_menu import (
     BTN_MY_SCHEDULE,
     BTN_PAY,
@@ -162,7 +163,7 @@ async def pay_receipt(
     await state.set_state(PaymentFlow.confirm)
 
     paid_at = recognized.get("paid_at")
-    when = f"{datetime.fromisoformat(paid_at):%d.%m.%Y %H:%M}" if paid_at else "не указано"
+    when = moment(paid_at) or "не указано"
     cur = f" {recognized['currency']}" if recognized.get("currency") else ""
     await message.answer(
         "Проверьте распознанные данные:\n"
@@ -259,8 +260,7 @@ async def _notify_owner(bot: Bot, driver: dict, result: dict) -> None:
         f"Сумма: {_fmt_money(payment['amount'])}",
     ]
     if payment.get("paid_at"):
-        paid_at = datetime.fromisoformat(payment["paid_at"])
-        lines.append(f"Дата платежа: {paid_at:%d.%m.%Y %H:%M}")
+        lines.append(f"Дата платежа: {moment(payment['paid_at'])}")
 
     next_due_raw = result.get("next_due_date")
     if next_due_raw is not None:

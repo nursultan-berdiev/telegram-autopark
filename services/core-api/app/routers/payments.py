@@ -4,25 +4,29 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import audit
 from app.auth import require_core, require_perm
 from app.clients import ai_gateway
 from app.clients.ai_gateway import RecognizedReceipt
 from app.db.models import Car, Driver, Payment, PaymentSchedule
 from app.db.session import get_session
 from app.domain import cars as cars_service
+from app.domain import debts
 from app.domain import drivers as drivers_service
 from app.domain import payment_edits
 from app.domain import payments as pay
 from app.domain import schedules as sched
-from app.domain.timeutil import aware_utc
+from app.domain.timeutil import aware_utc, park_wall_time
 from app.errors import Conflict, DomainError, NotFound
+from app.routers._dto import schedule_change_dto, schedule_status_dto
 from app.storage import media_type_for
 from contracts import (
     CarPaymentDTO,
+    CashPaymentCreate,
     PaymentAdminDTO,
     PaymentCreate,
     PaymentDTO,
@@ -30,7 +34,7 @@ from contracts import (
     PaymentUpdate,
     RecalcResultDTO,
     RecognizedReceiptDTO,
-    ScheduleStatusDTO,
+    ScheduleChangeDTO,
 )
 
 router = APIRouter()
@@ -61,6 +65,7 @@ def _payment_fields(payment: Payment) -> dict[str, object]:
         "edited_at": _utc(payment.edited_at),
         "edited_by": payment.edited_by,
         "note": payment.note,
+        "created_by": payment.created_by,
     }
 
 
@@ -131,7 +136,7 @@ async def create_payment(
         driver_id=payload.driver_id,
         car_id=driver.car_id,
         amount=payload.amount,
-        paid_at=payload.paid_at,
+        paid_at=park_wall_time(payload.paid_at) if payload.paid_at else None,
         receipt_file_id=payload.receipt_file_id,
         receipt_path=payload.receipt_path,
         receipt_hash=payload.receipt_hash,
@@ -143,7 +148,7 @@ async def create_payment(
     result = PaymentResult(payment=_payment_dto(payment))
 
     # Применяем к графику, только если он вообще есть у водителя (домен не переписываем).
-    schedule = await sched.get_schedule(session, payload.driver_id)
+    schedule = await sched.get_schedule(session, payload.driver_id, lock=True)
     if schedule is not None:
         applied = await sched.apply_payment(
             session, schedule, payload.amount, commit=False
@@ -196,7 +201,7 @@ def _recognized(payment: Payment) -> dict[str, object]:
     paid_at = None
     if data.get("paid_at"):
         try:
-            paid_at = _utc(datetime.fromisoformat(str(data["paid_at"]).replace("Z", "+00:00")))
+            paid_at = park_wall_time(datetime.fromisoformat(str(data["paid_at"]).replace("Z", "+00:00")))
         except ValueError:
             paid_at = None
     amount = data.get("amount")
@@ -287,15 +292,35 @@ async def update_payment(
     return await _one(session, payment_id)
 
 
-def _status(st: sched.ScheduleStatus | None, schedule: PaymentSchedule | None) -> ScheduleStatusDTO | None:
-    if st is None or schedule is None:
-        return None
-    return ScheduleStatusDTO(
-        next_due_date=st.next_due_date, amount=st.amount, paid_in_period=st.paid_in_period,
-        remaining_current=st.remaining_current, overdue_periods=st.overdue_periods,
-        overdue_days=st.overdue_days, debt_now=st.debt_now, is_overdue=st.is_overdue,
-        summary=sched.due_summary(st), period_label=sched.period_label(schedule.period, schedule.interval_days),
+@router.post("/drivers/{driver_id}/payments/cash", response_model=ScheduleChangeDTO, status_code=201)
+async def add_cash_payment(
+    driver_id: int,
+    payload: CashPaymentCreate,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    actor: int = Depends(require_perm("payments")),
+) -> ScheduleChangeDTO:
+    """Записать наличные: график, просрочка и блокировка — как при оплате по чеку."""
+    payment, change = await debts.add_cash(
+        session, driver_id, amount=payload.amount, paid_at=payload.paid_at, note=payload.note,
+        actor=actor, now=datetime.now(timezone.utc),
     )
+    audit.detail(request.scope, payment_id=payment.id, amount=str(payment.amount))
+    schedule = await sched.get_schedule(session, driver_id)
+    return schedule_change_dto(change, schedule, _payment_dto(payment))
+
+
+@router.delete("/payments/{payment_id}", response_model=ScheduleChangeDTO)
+async def delete_cash_payment(
+    payment_id: int,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("payments")),
+) -> ScheduleChangeDTO:
+    """Удалить ошибочно записанные наличные; оплаты по чекам не удаляются."""
+    payment, change = await debts.delete_cash(session, payment_id, now=datetime.now(timezone.utc))
+    audit.detail(request.scope, driver_id=payment.driver_id, amount=str(payment.amount))
+    return schedule_change_dto(change, await sched.get_schedule(session, payment.driver_id))
 
 
 @router.post("/drivers/{driver_id}/recalculate", response_model=RecalcResultDTO)
@@ -310,6 +335,7 @@ async def recalculate_driver(
     schedule = await sched.get_schedule(session, driver_id)
     return RecalcResultDTO(
         applied=result.applied, outside=result.outside, delta=result.delta,
-        before=_status(result.before, schedule), after=_status(result.after, schedule),
+        before=schedule_status_dto(result.before, schedule) if result.before else None,
+        after=schedule_status_dto(result.after, schedule) if result.after else None,
         engine=result.engine, engine_text=result.engine_text,
     )

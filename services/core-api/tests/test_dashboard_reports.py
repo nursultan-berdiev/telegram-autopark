@@ -48,7 +48,7 @@ async def test_today_payments_who_must_pay_and_who_paid(session, client):
     ]
     by_name = {r["driver_name"]: r for r in resp.json()}
     assert float(by_name["Частично"]["paid_today"]) == 500
-    assert by_name["Частично"]["overdue_days"] == 2  # срок 11.11 22:00, сейчас 14.11 12:00
+    assert by_name["Частично"]["overdue_days"] == 3  # по календарю: срок 11.11, сейчас 14.11
     assert by_name["Без графика"]["due_at"] is None
     assert by_name["Должник"]["car_plate"] == "01KG001AAA"
 

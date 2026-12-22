@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Driver, Payment
+from app.db.models import Driver, Payment, PaymentSchedule
 from app.domain import engine_enforcement as enforcement
 from app.domain import schedules as sched
 from app.domain.timeutil import aware_utc
@@ -32,6 +32,18 @@ MAX_AMOUNT = Decimal("10000000")
 
 def _money(value) -> Decimal:
     return sched._money(value)
+
+
+def checked_amount(value) -> Decimal:
+    amount = _money(value)
+    if amount <= 0 or amount > MAX_AMOUNT:
+        raise DomainError("сумма должна быть больше нуля и меньше 10 млн", status_code=422)
+    return amount
+
+
+def in_schedule(payment: Payment, schedule: PaymentSchedule) -> bool:
+    """Учтена ли оплата в текущих условиях графика (принята после их установки)."""
+    return aware_utc(payment.created_at) >= aware_utc(schedule.epoch_at or schedule.created_at)
 
 
 async def edit_payment(
@@ -49,9 +61,7 @@ async def edit_payment(
     if "amount" in fields:
         if fields["amount"] is None:
             raise DomainError("сумма обязательна", status_code=422)
-        new = _money(fields["amount"])
-        if new <= 0 or new > MAX_AMOUNT:
-            raise DomainError("сумма должна быть больше нуля и меньше 10 млн", status_code=422)
+        new = checked_amount(fields["amount"])
         old = _money(payment.amount)
         if new != old:
             if payment.original_amount is None:
@@ -103,7 +113,7 @@ ENGINE_TEXT = {
 }
 
 
-async def _engine_decision(session: AsyncSession, driver: Driver, now: datetime) -> str:
+async def engine_decision(session: AsyncSession, driver: Driver, now: datetime) -> str:
     """Решение по блокировке за неоплату для текущей машины водителя.
 
     Ручной блок админа автоматика не снимает (у его команды source=manual).
@@ -134,7 +144,7 @@ async def recalculate(session: AsyncSession, driver_id: int, now: datetime | Non
     driver = await session.get(Driver, driver_id)
     if driver is None:
         raise NotFound("водитель не найден")
-    schedule = await sched.get_schedule(session, driver_id)
+    schedule = await sched.get_schedule(session, driver_id, lock=True)
     before = sched.schedule_status(schedule, now) if schedule else None
 
     pending = list(
@@ -142,12 +152,11 @@ async def recalculate(session: AsyncSession, driver_id: int, now: datetime | Non
             select(Payment).where(Payment.driver_id == driver_id, Payment.applied_amount.is_not(None))
         )
     )
-    epoch = aware_utc(schedule.epoch_at or schedule.created_at) if schedule else None
     delta = Decimal("0.00")
     applied = outside = 0
     for payment in pending:
         diff = _money(payment.amount) - _money(payment.applied_amount)
-        if epoch is not None and aware_utc(payment.created_at) >= epoch:
+        if schedule is not None and in_schedule(payment, schedule):
             delta += diff
             applied += 1
         else:
@@ -165,7 +174,7 @@ async def recalculate(session: AsyncSession, driver_id: int, now: datetime | Non
         await session.refresh(schedule)
     after = sched.schedule_status(schedule, now) if schedule else None
 
-    engine = await _engine_decision(session, driver, now)
+    engine = await engine_decision(session, driver, now)
     return RecalcResult(
         applied=applied, outside=outside, delta=delta, before=before, after=after,
         engine=engine, engine_text=ENGINE_TEXT.get(engine, engine),

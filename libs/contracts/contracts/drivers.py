@@ -68,10 +68,21 @@ class DriverOverviewDTO(DTO):
     unpaid_fines: int = 0
 
 
+class DriverCarTotalDTO(DTO):
+    """Сколько водитель заплатил за одну машину."""
+
+    car_id: int | None = None
+    car_plate: str | None = None
+    is_current: bool = False
+    payments_count: int = 0
+    total: Decimal = Decimal("0.00")
+
+
 class DriverStatsDTO(DTO):
     payments_count: int = 0
     total_paid: Decimal = Decimal("0.00")
     last_payment_at: datetime | None = None
+    by_car: list[DriverCarTotalDTO] = []  # текущая машина первой
 
 
 class DriverWithStats(DTO):

@@ -1,7 +1,7 @@
 """DTO графиков платежей."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from .common import DTO
@@ -31,6 +31,8 @@ class ScheduleStatusDTO(DTO):
     is_overdue: bool
     summary: str
     period_label: str
+    debt_dates: list[date] = []  # за какие сроки долг
+    clear_due_date: datetime | None = None  # куда встанет срок по «Долга нет»
 
 
 class ScheduleWithStatus(DTO):
@@ -43,3 +45,9 @@ class ScheduleUpsert(DTO):
     interval_days: int | None = None
     amount: Decimal
     next_due_date: datetime
+
+
+class DuePostpone(DTO):
+    """«Отложить»: новый день срока. Пропущенные дни не начисляются."""
+
+    due_on: date

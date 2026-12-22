@@ -83,6 +83,14 @@ async def _card_text(api: ApiClient, driver: dict, stats: dict) -> str:
         f"Оплачено всего: {_fmt_money(stats.get('total_paid', 0))} "
         f"({stats.get('payments_count', 0)} платеж.)"
     )
+    by_car = stats.get("by_car") or []
+    if len(by_car) > 1:
+        for row in by_car:
+            plate = row.get("car_plate") or "машина удалена"
+            lines.append(
+                f"• {plate}{'' if row['is_current'] else ' (раньше)'}: "
+                f"{_fmt_money(row['total'])} ({row['payments_count']} платеж.)"
+            )
     if not driver.get("active", True):
         fired_raw = driver.get("fired_at")
         when = f" {datetime.fromisoformat(fired_raw):%d.%m.%Y}" if fired_raw else ""

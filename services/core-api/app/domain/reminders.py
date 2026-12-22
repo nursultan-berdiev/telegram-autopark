@@ -74,7 +74,7 @@ def _driver_text(kind: str, st: ScheduleStatus, car_plate: str) -> str:
     if kind == KIND_DUE_TODAY:
         return (
             f"📅 Сегодня срок платежа по машине {car_plate}.\n"
-            f"К оплате: {fmt_money(st.debt_now)}.\n"
+            f"К оплате: {fmt_money(st.debt_now if st.is_overdue else st.remaining_current)}.\n"
             "Отправьте чек кнопкой «Оплатить»."
         )
     return (
@@ -88,6 +88,8 @@ def _kind_for(st: ScheduleStatus, due_local: date, today: date) -> str | None:
     if st.is_overdue:
         # overdue_days == 0 — срок наступил сегодня, это ещё не просрочка.
         return KIND_DUE_TODAY if st.overdue_days < 1 else KIND_OVERDUE
+    if due_local == today:
+        return KIND_DUE_TODAY
     if due_local == today + timedelta(days=1):
         return KIND_TOMORROW
     return None

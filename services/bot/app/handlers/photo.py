@@ -51,6 +51,7 @@ STEPS = [
      "Салон сзади: задние сиденья."),
 ]
 _STEP_STATES = [step[0] for step in STEPS]
+MAX_INSPECTIONS = 10  # кнопок с осмотрами на одном экране
 
 
 def step_prompt(index: int) -> str:
@@ -272,22 +273,30 @@ async def show_drivers(callback: CallbackQuery, api: ApiClient) -> None:
     await callback.answer()
 
 
-@router.callback_query(PhotoCB.filter(F.action == "driver"), IsAdmin)
+@router.callback_query(PhotoCB.filter(F.action.in_({"driver", "past"})), IsAdmin)
 async def show_driver(callback: CallbackQuery, callback_data: PhotoCB, api: ApiClient) -> None:
+    """Осмотры нынешней машины водителя; прежние — отдельным списком (action=past)."""
+    driver_id = callback_data.driver_id
     try:
-        inspections = await api.photo_inspections(callback_data.driver_id)
+        driver = (await api.driver(driver_id))["driver"]
+        inspections = await api.photo_inspections(driver_id, limit=50)
     except ApiError as exc:
         await callback.answer(exc.human, show_alert=True)
         return
-    if inspections:
-        head = inspections[0]
-        text = (
-            f"📸 {esc(head.get('car_plate') or '')} · {esc(head.get('driver_name') or '')}\n"
-            f"Последние осмотры: {len(inspections)}"
-        )
+    current = [i for i in inspections if i["car_id"] == driver["car_id"]]
+    past = [i for i in inspections if i["car_id"] != driver["car_id"]]
+    name = esc(driver["full_name"])
+    if callback_data.action == "past":
+        text = f"📸 {name}: осмотры прежних машин — {len(past)}"
+        markup = inspections_kb(past[:MAX_INSPECTIONS], driver_id, with_plate=True)
     else:
-        text = "📸 Этот водитель ещё не проходил фотоконтроль."
-    await _edit(callback.message, text, inspections_kb(inspections, callback_data.driver_id))
+        text = f"📸 {esc(driver.get('car_plate') or 'без машины')} · {name}\n" + (
+            f"Последние осмотры: {len(current[:MAX_INSPECTIONS])}"
+            if current
+            else "На этой машине фотоконтроль ещё не проходил."
+        )
+        markup = inspections_kb(current[:MAX_INSPECTIONS], driver_id, past=len(past))
+    await _edit(callback.message, text, markup)
     await callback.answer()
 
 

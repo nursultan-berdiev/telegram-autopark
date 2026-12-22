@@ -1,5 +1,6 @@
 // Человеческие подписи для журналов и штрафов вместо внутренних кодов.
-import type { Tone } from "./carStatus";
+import { money, type Tone } from "./carStatus";
+import { dayText } from "./dates";
 
 export interface Label {
   text: string;
@@ -16,8 +17,8 @@ export const ALERT_TYPE: Record<string, string> = {
   armed_block_fired: "Сработала взведённая блокировка",
   armed_block_failed: "Взвод блокировки не отправлен",
   overdue_block_fired: "Блокировка за неоплату",
-  overdue_unblock: "Разблокировка после оплаты",
-  overdue_unblock_failed: "Разблокировка после оплаты не прошла",
+  overdue_unblock: "Разблокировка: долга за аренду нет",
+  overdue_unblock_failed: "Разблокировка без долга не прошла",
   fines_block_fired: "Блокировка за штрафы",
   fines_unblock: "Разблокировка: штрафы погашены",
   fines_unblock_failed: "Разблокировка за штрафы не прошла",
@@ -86,6 +87,11 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "POST /drivers/register": "Регистрация водителя",
   "POST /drivers/{driver_id}/fire": "Водитель уволен",
   "PUT /drivers/{driver_id}/schedule": "Изменён график оплат",
+  "POST /drivers/{driver_id}/schedule/postpone": "Срок оплаты отложен",
+  "POST /drivers/{driver_id}/schedule/clear-debt": "Отмечено «Долга нет»",
+  "POST /drivers/{driver_id}/payments/cash": "Записаны наличные",
+  "PATCH /payments/{payment_id}": "Исправлена оплата",
+  "DELETE /payments/{payment_id}": "Удалены наличные",
   "POST /announcements": "Отправлено объявление",
   "DELETE /announcements/{announcement_id}": "Удалено объявление",
   "POST /documents": "Загружен документ",
@@ -104,6 +110,16 @@ const AUDIT_ACTIONS: Record<string, string> = {
 
 export function auditAction(method: string, path: string): string {
   return AUDIT_ACTIONS[`${method} ${path}`] ?? `${method} ${path}`;
+}
+
+// Суть денежных действий: сколько и что стало со сроком.
+export function auditDetail(params: Record<string, unknown> | null): string | null {
+  if (!params) return null;
+  if (params.due_from && params.due_to) {
+    const off = Number(params.written_off);
+    return `срок ${dayText(String(params.due_from))} → ${dayText(String(params.due_to))}${off > 0 ? `, списано ${money(off)}` : ""}`;
+  }
+  return params.amount != null ? money(String(params.amount)) : null;
 }
 
 export function auditResult(code: number): Label {

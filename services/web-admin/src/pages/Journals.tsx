@@ -12,6 +12,7 @@ import {
   OUTBOUND_KIND,
   SEVERITY,
   auditAction,
+  auditDetail,
   auditResult,
   outboundState,
   runState,
@@ -66,7 +67,25 @@ function Audit() {
     .filter((r) => result === "all" || r.status_code >= 400)
     .filter((r) => matches(q, auditAction(r.method, r.path), r.actor_tg_user_id));
   const cols: Col<AuditRow>[] = [
-    { key: "what", label: "Действие", primary: true, render: (r) => auditAction(r.method, r.path) },
+    {
+      key: "what",
+      label: "Действие",
+      primary: true,
+      render: (r) => {
+        const detail = auditDetail(r.params);
+        const driver = r.params?.driver_id;
+        return (
+          <span className="cell-two">
+            {auditAction(r.method, r.path)}
+            {detail && (
+              <span className="muted line-sub">
+                {driver != null && <Link to={`/drivers/${driver}`}>водитель {String(driver)}</Link>} {detail}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
     { key: "when", label: "Когда", className: "nowrap", render: (r) => whenText(r.created_at) },
     { key: "who", label: "Кто", render: (r) => <Who tg={r.actor_tg_user_id} me={me?.tg_user_id} /> },
     { key: "src", label: "Откуда", render: (r) => <span className="chip">{r.source === "bot" ? "бот" : "админка"}</span> },

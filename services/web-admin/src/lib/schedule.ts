@@ -18,6 +18,24 @@ export function parkDate(d: Date): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: PARK_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+export function addDays(ymd: string, n: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// Воскресенье — выходной: срок, поставленный на него, сервер считает понедельником.
+export function workingDay(ymd: string): string {
+  return new Date(`${ymd}T00:00:00Z`).getUTCDay() === 0 ? addDays(ymd, 1) : ymd;
+}
+
+// «18.12, 19.12, 21.12»; длинный список — первые дни и сколько всего.
+export function debtDays(dates: string[]): string {
+  const short = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
+  if (dates.length <= 6) return dates.map(short).join(", ");
+  return `${dates.slice(0, 5).map(short).join(", ")}… всего ${dates.length}`;
+}
+
 export function scheduleBody(v: { period: string; interval_days: string; amount: string; next_due_date: string }) {
   if (!(Number(v.amount) > 0)) throw new Error("Сумма за период должна быть больше нуля");
   const custom = v.period === "custom";

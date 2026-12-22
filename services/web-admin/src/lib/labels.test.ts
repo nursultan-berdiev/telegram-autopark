@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { auditAction, auditResult, outboundState, runState, taskTitle } from "./labels";
+import { auditAction, auditDetail, auditResult, outboundState, runState, taskTitle } from "./labels";
 
 describe("подписи журналов", () => {
   it("действие аудита по шаблону маршрута, незнакомое — как есть", () => {
     expect(auditAction("POST", "/cars/{car_id}/commands")).toBe("Команда двигателю");
     expect(auditAction("GET", "/x/{id}")).toBe("GET /x/{id}");
+  });
+
+  it("перенос срока и наличные — с суммой, остальное без подробностей", () => {
+    const moved = { due_from: "2026-01-20T16:00:00Z", due_to: "2026-01-24T16:00:00Z", written_off: "3600.00" };
+    expect(auditDetail(moved)).toMatch(/^срок 20 января.* → 24 января.*, списано 3\s600 сом$/);
+    expect(auditDetail({ driver_id: 4, amount: "500.00" })).toBe("500 сом");
+    expect(auditDetail({ driver_id: 4 })).toBeNull();
   });
 
   it("результат по коду ответа", () => {

@@ -26,6 +26,7 @@ class PaymentDTO(DTO):
     edited_by: int | None = None
     # Зачем правили; на график не влияет.
     note: str | None = None
+    created_by: int | None = None  # кто записал наличные; у чека из бота пусто
 
 
 class CarPaymentDTO(PaymentDTO):
@@ -97,3 +98,21 @@ class RecalcResultDTO(DTO):
     after: ScheduleStatusDTO | None = None
     engine: str
     engine_text: str
+
+
+class CashPaymentCreate(DTO):
+    """Наличные, записанные в админке: чека нет, машина — текущая водителя."""
+
+    amount: Decimal
+    paid_at: datetime | None = None  # пусто — сейчас
+    note: str | None = None
+
+
+class ScheduleChangeDTO(DTO):
+    """Что стало с графиком и двигателем после переноса срока или наличных."""
+
+    before: ScheduleStatusDTO | None = None
+    after: ScheduleStatusDTO | None = None
+    engine: str
+    engine_text: str
+    payment: PaymentDTO | None = None

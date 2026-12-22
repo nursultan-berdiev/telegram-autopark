@@ -421,9 +421,15 @@ class ApiClient:
         )
 
     # --- Штрафы и ТО ---------------------------------------------------------
-    async def fines(self, car_id: int, *, only_unpaid: bool = False) -> list[dict]:
-        params = {"only_unpaid": "true"} if only_unpaid else None
-        return await self._request("GET", f"/cars/{car_id}/fines", params=params)
+    async def fines(self, car_id: int) -> list[dict]:
+        """Неоплаченные штрафы машины: оплаченные на экранах бота только мешают."""
+        return await self._request(
+            "GET", f"/cars/{car_id}/fines", params={"only_unpaid": "true"}
+        )
+
+    async def driver_fines(self, driver_id: int) -> list[dict]:
+        """Неоплаченные штрафы самого водителя, а не всех, кто ездил на его машине."""
+        return await self._request("GET", f"/drivers/{driver_id}/fines")
 
     async def fine(self, fine_id: int) -> dict:
         return await self._request("GET", f"/fines/{fine_id}")

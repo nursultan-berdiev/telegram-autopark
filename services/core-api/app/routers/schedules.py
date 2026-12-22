@@ -1,18 +1,27 @@
 """Роутер schedules: график платежей водителя (см. plan/03)."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import audit
 from app.auth import require_core, require_perm
 from app.db.models import PaymentSchedule, SchedulePeriod
 from app.db.session import get_session
+from app.domain import debts
 from app.domain import drivers as drivers_service
 from app.domain import schedules as sched
 from app.errors import DomainError, NotFound
-from contracts import ScheduleDTO, ScheduleStatusDTO, ScheduleUpsert, ScheduleWithStatus
+from app.routers._dto import schedule_change_dto, schedule_status_dto
+from contracts import (
+    DuePostpone,
+    ScheduleChangeDTO,
+    ScheduleDTO,
+    ScheduleUpsert,
+    ScheduleWithStatus,
+)
 
 router = APIRouter()
 
@@ -37,21 +46,11 @@ def _schedule_dto(schedule: PaymentSchedule) -> ScheduleDTO:
     )
 
 
-def _status_dto(schedule: PaymentSchedule) -> ScheduleStatusDTO:
-    # schedule_status/due_summary/period_label — расчёт из домена, не переписываем.
-    st = sched.schedule_status(schedule)
-    return ScheduleStatusDTO(
-        next_due_date=st.next_due_date,
-        amount=st.amount,
-        paid_in_period=st.paid_in_period,
-        remaining_current=st.remaining_current,
-        overdue_periods=st.overdue_periods,
-        overdue_days=st.overdue_days,
-        debt_now=st.debt_now,
-        is_overdue=st.is_overdue,
-        summary=sched.due_summary(st),
-        period_label=sched.period_label(schedule.period, schedule.interval_days),
-    )
+def _with_status(schedule: PaymentSchedule) -> ScheduleWithStatus:
+    # У остановленного графика долга нет: иначе вернувшийся водитель выглядит
+    # должником за всё время, пока не работал.
+    status = schedule_status_dto(sched.schedule_status(schedule), schedule) if schedule.active else None
+    return ScheduleWithStatus(schedule=_schedule_dto(schedule), status=status)
 
 
 @router.get("/drivers/{driver_id}/schedule", response_model=ScheduleWithStatus)
@@ -63,7 +62,7 @@ async def get_driver_schedule(
     schedule = await sched.get_schedule(session, driver_id)
     if schedule is None:
         return ScheduleWithStatus(schedule=None, status=None)
-    return ScheduleWithStatus(schedule=_schedule_dto(schedule), status=_status_dto(schedule))
+    return _with_status(schedule)
 
 
 @router.put("/drivers/{driver_id}/schedule", response_model=ScheduleWithStatus)
@@ -84,16 +83,50 @@ async def put_driver_schedule(
     if period is SchedulePeriod.custom and not payload.interval_days:
         raise DomainError("для period=custom нужен interval_days", status_code=422)
 
-    next_due = payload.next_due_date
-    if next_due.tzinfo is None:
-        next_due = next_due.replace(tzinfo=timezone.utc)
-
     schedule = await sched.set_schedule(
         session,
         driver_id=driver_id,
         period=period,
         interval_days=payload.interval_days,
         amount=payload.amount,
-        next_due_date=next_due,
+        next_due_date=sched.due_moment(payload.next_due_date),
     )
-    return ScheduleWithStatus(schedule=_schedule_dto(schedule), status=_status_dto(schedule))
+    return _with_status(schedule)
+
+
+async def _move_due(
+    request: Request, session: AsyncSession, driver_id: int, due_on: date | None
+) -> ScheduleChangeDTO:
+    change = await debts.move_due(
+        session, driver_id, due_on=due_on, now=datetime.now(timezone.utc)
+    )
+    audit.detail(
+        request.scope,
+        due_from=change.before.next_due_date.isoformat(),
+        due_to=change.after.next_due_date.isoformat(),
+        written_off=str(change.before.debt_now),
+    )
+    return schedule_change_dto(change, await sched.get_schedule(session, driver_id))
+
+
+@router.post("/drivers/{driver_id}/schedule/postpone", response_model=ScheduleChangeDTO)
+async def postpone_due(
+    driver_id: int,
+    payload: DuePostpone,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("payments")),
+) -> ScheduleChangeDTO:
+    """«Отложить»: срок — на выбранный день, пропущенные дни не начисляются."""
+    return await _move_due(request, session, driver_id, payload.due_on)
+
+
+@router.post("/drivers/{driver_id}/schedule/clear-debt", response_model=ScheduleChangeDTO)
+async def clear_debt(
+    driver_id: int,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    _: int = Depends(require_perm("payments")),
+) -> ScheduleChangeDTO:
+    """«Долга нет»: списать наступившие сроки, следующий — ближайший по графику."""
+    return await _move_due(request, session, driver_id, None)

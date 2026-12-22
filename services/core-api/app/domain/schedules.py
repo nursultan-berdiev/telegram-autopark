@@ -21,16 +21,14 @@ from __future__ import annotations
 
 import calendar
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.db.models import PaymentSchedule, SchedulePeriod
-from app.domain.timeutil import aware_utc
+from app.domain.timeutil import aware_utc, to_park_tz
 
 _CENT = Decimal("0.01")
 # Защита от зацикливания при подсчёте наступивших периодов (advance всегда
@@ -38,6 +36,8 @@ _CENT = Decimal("0.01")
 _MAX_PERIODS = 100_000
 # Выходной автопарка в терминах date.weekday(): пн=0 … вс=6.
 DAY_OFF = 6
+# Платёж принимают до 22:00 дня срока — тогда же срабатывает блокировка за неоплату.
+DUE_HOUR = 22
 
 
 # Деньги приходят из разных источников: float от ИИ, Decimal из БД, str из ввода.
@@ -56,7 +56,13 @@ def _aware(dt: datetime) -> datetime:
 
 def _is_day_off(dt: datetime) -> bool:
     """День недели — по часовому поясу парка, а не по UTC."""
-    return _aware(dt).astimezone(ZoneInfo(settings.timezone)).weekday() == DAY_OFF
+    return to_park_tz(dt).weekday() == DAY_OFF
+
+
+def due_moment(dt: datetime) -> datetime:
+    """Крайний срок того дня парка, на который приходится `dt`."""
+    local = to_park_tz(dt).replace(hour=DUE_HOUR, minute=0, second=0, microsecond=0)
+    return local.astimezone(timezone.utc)
 
 
 def effective_due_date(due: datetime) -> datetime:
@@ -75,16 +81,17 @@ def _add_working_days(dt: datetime, days: int) -> datetime:
 
 
 def _overdue_days(due: datetime, now: datetime) -> int:
-    """Дни просрочки без воскресений; прошедший срок — минимум один день.
+    """Дни просрочки по календарю парка без воскресений; в день срока — ноль.
 
     Не заплатил в субботу: в воскресенье просрочка 1 день, в понедельник всё
     ещё 1 — выходной её не наращивает.
     """
-    elapsed = (now - due).days
+    due_day = to_park_tz(due).date()
+    elapsed = (to_park_tz(now).date() - due_day).days
     if elapsed < 1:
         return 0
     days_off = sum(
-        _is_day_off(due + timedelta(days=k)) for k in range(1, elapsed + 1)
+        (due_day + timedelta(days=k)).weekday() == DAY_OFF for k in range(1, elapsed + 1)
     )
     return max(elapsed - days_off, 1)
 
@@ -153,24 +160,20 @@ def retreat_due_date(
     raise ValueError(f"Неизвестная периодичность: {period}")
 
 
-def count_due_periods(
+def open_dues(
     next_due: datetime,
     now: datetime,
     period: SchedulePeriod,
     interval_days: int | None,
-) -> int:
-    """Сколько фактических сроков уже наступило (<= now), начиная с next_due.
-
-    0 — срок ещё не наступил; 1 — наступил текущий период; >1 — накопилась
-    просрочка на несколько периодов.
-    """
+) -> tuple[list[datetime], datetime]:
+    """Наступившие незакрытые сроки (<= now) и первый ещё не наступивший плановый."""
     now = _aware(now)
     d = _aware(next_due)
-    count = 0
-    while effective_due_date(d) <= now and count < _MAX_PERIODS:
-        count += 1
+    passed: list[datetime] = []
+    while effective_due_date(d) <= now and len(passed) < _MAX_PERIODS:
+        passed.append(effective_due_date(d))
         d = advance_due_date(d, period, interval_days)
-    return count
+    return passed, d
 
 
 def period_label(period: SchedulePeriod, interval_days: int | None = None) -> str:
@@ -196,6 +199,8 @@ class ScheduleStatus:
     overdue_days: int  # на сколько дней просрочен ближайший срок
     debt_now: Decimal  # сколько нужно внести сейчас, чтобы не быть в просрочке
     is_overdue: bool
+    debt_dates: list[date]  # за какие сроки долг
+    clear_due_date: datetime  # ближайший ещё не наступивший срок
 
 
 @dataclass
@@ -220,9 +225,10 @@ def schedule_status(
     remaining_current = max(amount - paid, Decimal("0.00"))
     next_due = effective_due_date(schedule.next_due_date)
 
-    overdue_periods = count_due_periods(
+    passed, upcoming = open_dues(
         schedule.next_due_date, now, schedule.period, schedule.interval_days
     )
+    overdue_periods = len(passed)
     is_overdue = overdue_periods >= 1
     if is_overdue:
         debt_now = remaining_current + (overdue_periods - 1) * amount
@@ -240,6 +246,8 @@ def schedule_status(
         overdue_days=overdue_days,
         debt_now=_money(debt_now),
         is_overdue=is_overdue,
+        debt_dates=[to_park_tz(d).date() for d in passed],
+        clear_due_date=effective_due_date(upcoming),
     )
 
 
@@ -263,11 +271,11 @@ def due_summary(st: ScheduleStatus) -> str:
 
 
 async def get_schedule(
-    session: AsyncSession, driver_id: int
+    session: AsyncSession, driver_id: int, *, lock: bool = False
 ) -> PaymentSchedule | None:
-    return await session.scalar(
-        select(PaymentSchedule).where(PaymentSchedule.driver_id == driver_id)
-    )
+    """График водителя; lock=True — для записи: оплата и перенос срока могут встретиться."""
+    query = select(PaymentSchedule).where(PaymentSchedule.driver_id == driver_id)
+    return await session.scalar(query.with_for_update() if lock else query)
 
 
 async def set_schedule(
@@ -282,20 +290,29 @@ async def set_schedule(
     """Создаёт или обновляет график водителя (у водителя один график).
 
     Новые условия обнуляют накопленную частичную оплату — отсчёт начинается
-    заново от указанной суммы и даты первого платежа.
+    заново от указанной суммы и даты первого платежа. Если у действующего графика
+    поменялась только дата, это перенос срока: внесённое остаётся.
     """
-    schedule = await get_schedule(session, driver_id)
+    schedule = await get_schedule(session, driver_id, lock=True)
+    only_date = (
+        schedule is not None
+        and schedule.active
+        and schedule.period is period
+        and schedule.interval_days == interval_days
+        and _money(schedule.amount) == _money(amount)
+    )
     if schedule is None:
         schedule = PaymentSchedule(driver_id=driver_id)
         session.add(schedule)
-    schedule.period = period
-    schedule.interval_days = interval_days
-    schedule.amount = amount
-    schedule.paid_in_period = 0
     schedule.next_due_date = next_due_date
-    schedule.active = True
-    # Новые условия — новый отсчёт: оплаты до этого момента график не трогают.
-    schedule.epoch_at = datetime.now(timezone.utc)
+    if not only_date:
+        schedule.period = period
+        schedule.interval_days = interval_days
+        schedule.amount = amount
+        schedule.paid_in_period = 0
+        schedule.active = True
+        # Новые условия — новый отсчёт: оплаты до этого момента график не трогают.
+        schedule.epoch_at = datetime.now(timezone.utc)
     await session.commit()
     await session.refresh(schedule)
     return schedule

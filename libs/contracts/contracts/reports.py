@@ -29,9 +29,13 @@ class UpcomingRow(DTO):
 
 
 class DriverTotalRow(DTO):
+    """Строка на каждую машину водителя: оплаты за разные машины не складываются."""
+
     driver_id: int
     driver_name: str
+    car_id: int | None = None
     car_plate: str | None = None
+    is_current: bool = True  # ездит на ней сейчас
     payments_count: int
     total: Decimal
 

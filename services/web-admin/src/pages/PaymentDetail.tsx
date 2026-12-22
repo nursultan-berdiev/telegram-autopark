@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useApi } from "../lib/hooks";
 import { useCan } from "../lib/auth";
-import { Card, ErrorBox, Loading } from "../components/ui";
+import { ActionButton, Card, ErrorBox, Loading } from "../components/ui";
 import { MediaImage } from "../components/Media";
 import { ToneChip } from "../components/listing";
 import { RecalcPanel } from "../components/Recalc";
@@ -15,6 +15,7 @@ import { PaymentSum, paymentState } from "./Payments";
 
 function Receipt({ p }: { p: PaymentAdmin }) {
   const src = `/api/media/payment-receipt/${p.id}`;
+  if (p.receipt_kind === "cash") return <div className="receipt-empty muted">Наличные: чека нет, оплату записали в админке.</div>;
   if (!p.receipt_file_id) return <div className="receipt-empty muted">Чек не приложен — оплата внесена без фото.</div>;
   if (p.receipt_kind === "document") {
     return (
@@ -34,6 +35,7 @@ function Receipt({ p }: { p: PaymentAdmin }) {
 // с датой правятся прямо здесь.
 function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin) => void }) {
   const can = useCan("payments");
+  const cash = p.receipt_kind === "cash";
   const aiDiffers = p.recognized_amount != null && Number(p.recognized_amount) !== Number(p.amount);
   const ed = useInline({ amount: String(Number(p.amount)), paid_at: toLocalInput(p.paid_at), note: p.note ?? "" }, async (changed) => {
     const body: Record<string, unknown> = {};
@@ -47,24 +49,26 @@ function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin)
     onSaved(await api.patch<PaymentAdmin>(`/payments/${p.id}`, body));
   });
   return (
-    <Card title="Сверка с чеком" className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Исправить сумму, дату или комментарий" />}>
+    <Card title={cash ? "Наличные" : "Сверка с чеком"} className={ed.editing ? "editing" : undefined} actions={<EditTools ed={ed} can={can} label="Исправить сумму, дату или комментарий" />}>
       <dl className="facts-list fine-facts">
         <dt>Записано</dt>
         <dd>
           <Field ed={ed} name="amount" type="decimal" placeholder="Сумма, сом" autoFocus view={<PaymentSum p={p} />} />
         </dd>
-        <Row
-          ed={ed}
-          label="Распознал ИИ"
-          lock="Результат распознавания чека — как его прочитал ИИ, не правится"
-          view={
-            <span className={aiDiffers ? "tone-warn" : undefined}>
-              {p.recognized_amount != null ? money(p.recognized_amount) : null}
-              {aiDiffers && <span className="line-sub"> · отличается от записанной суммы</span>}
-            </span>
-          }
-        />
-        <Row ed={ed} label="Дата по чеку" name="paid_at" type="datetime-local" view={whenText(p.paid_at ?? p.recognized_paid_at)} />
+        {!cash && (
+          <Row
+            ed={ed}
+            label="Распознал ИИ"
+            lock="Результат распознавания чека — как его прочитал ИИ, не правится"
+            view={
+              <span className={aiDiffers ? "tone-warn" : undefined}>
+                {p.recognized_amount != null ? money(p.recognized_amount) : null}
+                {aiDiffers && <span className="line-sub"> · отличается от записанной суммы</span>}
+              </span>
+            }
+          />
+        )}
+        <Row ed={ed} label={cash ? "Когда отдал" : "Дата по чеку"} name="paid_at" type="datetime-local" view={whenText(p.paid_at ?? p.recognized_paid_at)} />
         {p.recognized_note && <Row ed={ed} label="Заметка ИИ" lock="Заметка ИИ при распознавании чека" view={p.recognized_note} />}
         <Row
           ed={ed}
@@ -78,8 +82,12 @@ function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin)
           lock="Перенос оплаты на другого водителя сломал бы два графика — не поддерживается"
           view={p.car_id != null ? <Link to={`/cars/${p.car_id}`}>{p.car_plate}</Link> : null}
         />
-        <Row ed={ed} label="Чек" lock="Чек прислал водитель — подменять его нельзя" view={p.receipt_file_id ? (p.receipt_kind === "document" ? "документ" : "фото") : null} />
-        <Row ed={ed} label="Чек принят" lock="Служебная дата" view={whenText(p.created_at)} />
+        {cash ? (
+          <Row ed={ed} label="Записал" lock="Ставится автоматически" view={p.created_by ? `tg ${p.created_by}` : null} />
+        ) : (
+          <Row ed={ed} label="Чек" lock="Чек прислал водитель — подменять его нельзя" view={p.receipt_file_id ? (p.receipt_kind === "document" ? "документ" : "фото") : null} />
+        )}
+        <Row ed={ed} label="Записана" lock="Служебная дата" view={whenText(p.created_at)} />
         <Row
           ed={ed}
           label="Было → стало"
@@ -95,7 +103,7 @@ function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin)
             )
           }
         />
-        <Row ed={ed} label="Комментарий к правке" name="note" type="textarea" placeholder="Например: ИИ прочитал 1800 вместо 180" view={p.note} />
+        <Row ed={ed} label={cash ? "Комментарий" : "Комментарий к правке"} name="note" type="textarea" placeholder={cash ? undefined : "Например: ИИ прочитал 1800 вместо 180"} view={p.note} />
       </dl>
       {ed.editing && <p className="muted hint inline-hint">Изменили сумму — после сохранения нажмите «Пересчитать» вверху страницы: он обновит график, просрочку и блокировку. Комментарий и дата пересчёта не требуют.</p>}
       {p.in_current_schedule === false && <p className="muted hint">Оплата внесена до текущих условий графика — её правка график не меняет.</p>}
@@ -107,6 +115,7 @@ function Reconcile({ p, onSaved }: { p: PaymentAdmin; onSaved: (p: PaymentAdmin)
 // Оплата: чек рядом с тем, что записано и что распознал ИИ; при ошибке — правка и «Пересчитать».
 export default function PaymentDetail() {
   const { id } = useParams();
+  const nav = useNavigate();
   const one = useApi<PaymentAdmin>(`/payments/${id}`);
   const [saved, setSaved] = useState<PaymentAdmin | null>(null);
   const p = saved ?? one.data;
@@ -139,9 +148,22 @@ export default function PaymentDetail() {
               <Link to={`/cars/${p.car_id}`}>{p.car_plate}</Link>
             </>
           ) : null}
-          {" · чек принят "}
+          {" · записана "}
           {whenText(p.created_at)}
         </div>
+        {p.receipt_kind === "cash" && (
+          <div className="actions-row">
+            <ActionButton
+              perm="payments"
+              icon="trash"
+              label="Удалить наличные"
+              confirm={`Удалить оплату ${money(p.amount)}? Сумма вернётся в долг, и при просрочке включится блокировка.`}
+              danger
+              onAction={() => api.del(`/payments/${p.id}`)}
+              onDone={() => nav(`/drivers/${p.driver_id}`)}
+            />
+          </div>
+        )}
       </div>
 
       <RecalcPanel

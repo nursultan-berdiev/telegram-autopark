@@ -9,10 +9,10 @@ import type { PaymentAdmin } from "../lib/types";
 
 type Show = "all" | "pending" | "edited";
 
-export function paymentState(p: Pick<PaymentAdmin, "needs_recalc" | "original_amount">): Label {
+export function paymentState(p: Pick<PaymentAdmin, "needs_recalc" | "original_amount" | "receipt_kind">): Label {
   if (p.needs_recalc) return { text: "ждёт пересчёта", tone: "warn" };
   if (p.original_amount != null) return { text: "исправлена", tone: "muted" };
-  return { text: "учтена", tone: "ok" };
+  return { text: p.receipt_kind === "cash" ? "наличные" : "учтена", tone: "ok" };
 }
 
 // Сумма оплаты; у исправленной рядом зачёркнута исходная.
@@ -75,7 +75,7 @@ export default function Payments() {
       label: "",
       render: (p) => (
         <Link to={`/payments/${p.id}`} className="btn-soft btn-sm">
-          Сверить с чеком
+          {p.receipt_kind === "cash" ? "Открыть" : "Сверить с чеком"}
         </Link>
       ),
     },

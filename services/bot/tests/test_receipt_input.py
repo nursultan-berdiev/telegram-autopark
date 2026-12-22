@@ -292,3 +292,17 @@ async def test_photo_receipt_sent_to_owner_as_photo():
     await payments_handler._send_receipt(bot, 111, payment)
 
     assert any(isinstance(c, SendPhoto) for c in bot.session.calls)
+
+
+async def test_owner_sees_receipt_time_in_park_hours():
+    """core-api отдаёт UTC; владельцу показываем то же время, что на чеке."""
+    sent: list[str] = []
+
+    class _Bot:
+        async def send_message(self, chat_id: int, text: str) -> None:
+            sent.append(text)
+
+    payment = {"amount": "1800", "paid_at": "2026-12-22T08:30:00+00:00"}
+    await payments_handler._notify_owner(_Bot(), {"full_name": "Иванов"}, {"payment": payment})
+
+    assert "Дата платежа: 22.12.2026 14:30" in sent[0]

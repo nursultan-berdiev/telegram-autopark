@@ -84,37 +84,27 @@ async def fleet_fines(message: Message, api: ApiClient) -> None:
 
 @router.message(F.text == BTN_MY_FINES, IsDriver)
 async def my_fines(message: Message, api: ApiClient, driver: dict) -> None:
-    car_id = driver.get("car_id")
-    if not car_id:
-        await message.answer("За вами не закреплена машина — штрафов нет.")
-        return
     try:
-        fines = await api.fines(car_id)
+        fines = await api.driver_fines(driver["id"])
     except ApiError as exc:
         await message.answer(exc.human)
         return
-    await _show_list(
-        message, fines, title="Ваши штрафы", scope="mine", ref_id=car_id
-    )
+    await _show_list(message, fines, title=TITLES["mine"], scope="mine", with_plate=True)
 
 
 # --- листание ---------------------------------------------------------------
 
 
-# Области, которые показывают чужие машины, — только для админа. Своя машина
+# Области, которые показывают чужие машины, — только для админа. Свой водитель
 # берётся из роли, а не из callback_data: значение оттуда контролирует клиент.
 ADMIN_SCOPES = {"fleet", "car", "alert"}
 
 TITLES = {
     "fleet": "Неоплаченные штрафы парка",
-    "mine": "Ваши штрафы",
+    "mine": "Ваши неоплаченные штрафы",
     "alert": "Новые штрафы",
-    "car": "Штрафы",
+    "car": "Неоплаченные штрафы",
 }
-
-
-def own_car_id(driver: dict | None) -> int | None:
-    return (driver or {}).get("car_id")
 
 
 async def _fines_of_scope(
@@ -123,16 +113,16 @@ async def _fines_of_scope(
     ref_id: int,
     *,
     actor: int,
-    own_car: int | None,
+    driver: dict | None,
 ) -> list[dict]:
     """Один и тот же список, что и при открытии экрана: страницы обязаны совпадать.
 
     Для «своих» штрафов `ref_id` из callback_data не используется вовсе —
-    машина берётся из роли водителя. Сверять клиентское значение с настоящим
+    водитель берётся из роли. Сверять клиентское значение с настоящим
     бессмысленно там, где настоящее и так под рукой.
     """
     if scope == "mine":
-        return await api.fines(own_car) if own_car else []
+        return await api.driver_fines(driver["id"]) if driver else []
     if scope == "fleet":
         return await api.fleet_fines(tg_id=actor)
     if scope == "alert":
@@ -164,7 +154,7 @@ async def turn_page(
             scope,
             callback_data.ref_id,
             actor=callback.from_user.id,
-            own_car=own_car_id(driver),
+            driver=driver,
         )
     except ApiError as exc:
         await callback.answer(exc.human, show_alert=True)
@@ -176,7 +166,7 @@ async def turn_page(
         scope=scope,
         ref_id=callback_data.ref_id,
         page=callback_data.page,
-        with_plate=scope in {"fleet", "alert"},
+        with_plate=scope in {"fleet", "alert", "mine"},
         edit=True,
     )
     await callback.answer()
@@ -199,9 +189,9 @@ async def show_card(
         await callback.answer(exc.human, show_alert=True)
         return
 
-    if role != "admin" and fine["car_id"] != own_car_id(driver):
-        # Машина водителя берётся из роли: `ref_id` из callback_data клиент
-        # подставит любой, и сверка с ним ничего не доказывает.
+    if role != "admin" and (driver is None or fine["driver_id"] != driver["id"]):
+        # Водитель берётся из роли: `ref_id` из callback_data клиент подставит
+        # любой. По машине сверять нельзя: на ней ездили и другие.
         await callback.answer("Штраф не найден", show_alert=True)
         return
 

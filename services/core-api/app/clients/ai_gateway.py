@@ -32,6 +32,7 @@ import httpx
 from anthropic import AsyncAnthropic
 
 from app.config import settings
+from app.domain.timeutil import park_wall_time
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ def _parse_dt(value: object) -> datetime | None:
         return None
     text = value.strip().replace("Z", "+00:00")
     try:
-        return datetime.fromisoformat(text)
+        return park_wall_time(datetime.fromisoformat(text))
     except ValueError:
         return None
 

@@ -164,13 +164,13 @@ async def test_overdue_block_fired_notifies_driver_with_payment_text(monkeypatch
 async def test_overdue_unblock_notifies_driver(monkeypatch):
     """Авто-разблокировка при оплате: водитель и админ узнают, один раз."""
     monkeypatch.setattr(alerts_module.settings, "admin_ids", [1])
-    alert = _alert(9, type="overdue_unblock", severity="info", text="оплата получена — разблокирован")
+    alert = _alert(9, type="overdue_unblock", severity="info", text="долга за аренду нет — разблокирован")
     bot, api = _TextBot(), _ApiWithDriver([alert])
 
     assert await poll_alerts(bot, api) == 1
     assert 1 in bot.sent
     driver_msgs = [t for cid, t in bot.messages if cid == 4242]
-    assert driver_msgs and "Оплата получена" in driver_msgs[0]
+    assert driver_msgs and "Долга за аренду нет" in driver_msgs[0]
     assert await poll_alerts(bot, api) == 0
 
 

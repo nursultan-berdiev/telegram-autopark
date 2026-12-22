@@ -981,6 +981,13 @@ tr.editing td { background: var(--brand-soft); }
 .new-fine .inline-err { flex-basis: 100%; }
 .tab-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .btn-with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.debt-form, .facts-list + .recalc-result { margin-top: 14px; }
+.debt-form .line-sub { flex: 1 1 100%; }
+.debt-form .edit-tools { margin-left: auto; }
+.pay-group + .pay-group { margin-top: 18px; }
+.pay-group h3 { margin: 0 0 8px; font-size: 15px; }
+.insp-past { margin-top: 12px; }
+.insp-past summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 
 /* настройки, трекер, ТО: правка на месте */
 .rule-params { display: flex; flex-direction: column; gap: 4px; }

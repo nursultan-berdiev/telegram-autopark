@@ -11,7 +11,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Car, Driver, Fine, FineStatus
+from app.db.models import Car, Fine, FineStatus
+from app.domain import drivers as drivers_domain
 from app.errors import Conflict
 
 log = logging.getLogger(__name__)
@@ -174,17 +175,17 @@ async def add_fine(
     note: str | None = None,
     created_by: int | None = None,
 ) -> Fine:
+    issued_at = issued_at or _now()
     if driver_id is None:
-        # Водитель не указан — считаем, что за рулём был текущий закреплённый.
-        driver_id = await session.scalar(
-            select(Driver.id).where(Driver.car_id == car_id, Driver.active.is_(True))
-        )
+        # Водитель не указан — берём того, кто ездил на машине в момент нарушения.
+        stints = await drivers_domain.stints_by_car(session)
+        driver_id = drivers_domain.driver_at(stints.get(car_id, []), issued_at)
     fine = Fine(
         car_id=car_id,
         driver_id=driver_id,
         amount=amount,
         currency=currency,
-        issued_at=issued_at or _now(),
+        issued_at=issued_at,
         external_ref=external_ref,
         note=note,
         created_by=created_by,
@@ -229,13 +230,6 @@ async def _build_plate_index(
             ambiguous.add(key)
         by_plate[key] = car_id
     return by_plate, ambiguous
-
-
-async def _active_driver_by_car(session: AsyncSession) -> dict[int, int]:
-    rows = await session.execute(
-        select(Driver.car_id, Driver.id).where(Driver.active.is_(True))
-    )
-    return dict(rows.all())
 
 
 def discount_deadline(delivery: date | None, days_left: int | None) -> date | None:
@@ -386,7 +380,7 @@ async def import_fines(
     следующий прогон считает его уже не новым — и о нём никто не узнает.
     """
     by_plate, ambiguous_keys = await _build_plate_index(session)
-    drivers = await _active_driver_by_car(session)
+    stints = await drivers_domain.stints_by_car(session)
     now = _now()
 
     created = 0
@@ -407,7 +401,7 @@ async def import_fines(
             continue
         fine = Fine(
             car_id=car_id,
-            driver_id=drivers.get(car_id),
+            driver_id=drivers_domain.driver_at(stints.get(car_id, []), item.issued_at or now),
             amount=item.amount,
             amount_to_pay=item.amount_to_pay,
             discount_days_left=item.discount_days_left,

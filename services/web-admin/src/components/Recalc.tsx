@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { Icon } from "./icons";
 import { useCan } from "../lib/auth";
 import { money } from "../lib/carStatus";
 import { whenText } from "../lib/dates";
-import type { RecalcResult, ScheduleState } from "../lib/types";
+import type { RecalcResult, ScheduleChange, ScheduleState } from "../lib/types";
 
 function stateLine(s: ScheduleState | null): string {
   if (!s) return "графика нет";
@@ -15,11 +15,11 @@ function stateLine(s: ScheduleState | null): string {
 
 const tone = (s: ScheduleState | null) => (s?.is_overdue ? "tone-bad" : "tone-ok");
 
-// Итог «Пересчитать»: было → стало и что с двигателем.
-export function RecalcOutcome({ r }: { r: RecalcResult }) {
+// Итог денежного действия: было → стало и что с двигателем.
+export function ChangeOutcome({ title, r, children }: { title: string; r: ScheduleChange; children?: ReactNode }) {
   return (
     <div className="recalc-result" role="status">
-      <div className="recalc-title">Пересчитано</div>
+      <div className="recalc-title">{title}</div>
       <dl className="facts-list recalc-facts">
         <dt>Было</dt>
         <dd className={tone(r.before)}>{stateLine(r.before)}</dd>
@@ -28,11 +28,19 @@ export function RecalcOutcome({ r }: { r: RecalcResult }) {
         <dt>Двигатель</dt>
         <dd>{r.engine_text}</dd>
       </dl>
+      {children}
+    </div>
+  );
+}
+
+export function RecalcOutcome({ r }: { r: RecalcResult }) {
+  return (
+    <ChangeOutcome title="Пересчитано" r={r}>
       <div className="muted line-sub">
         {r.applied ? `Учтено правок в графике: ${r.applied} (${Number(r.delta) > 0 ? "+" : ""}${money(r.delta)}).` : "Правок для текущего графика не было."}
         {r.outside ? ` Оплаты до текущих условий графика (${r.outside}) на него не влияют.` : ""}
       </div>
-    </div>
+    </ChangeOutcome>
   );
 }
 

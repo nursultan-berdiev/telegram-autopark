@@ -84,7 +84,7 @@ export function NewFine({
           </select>
         )}
         <select className="inline-input" value={v.driver_id} onChange={set("driver_id")} aria-label="Водитель" disabled={busy}>
-          <option value="">Водитель — текущий на машине</option>
+          <option value="">Водитель — кто ездил в тот день</option>
           {drivers.map((d) => (
             <option key={d.id} value={d.id}>
               {d.full_name}

@@ -162,6 +162,17 @@ async def list_fleet_fines(
     return [_fine_dto(fine, plate) for fine, plate in rows]
 
 
+@router.get("/drivers/{driver_id}/fines", response_model=list[FineDTO])
+async def list_driver_fines(
+    driver_id: int,
+    session: AsyncSession = Depends(get_session),
+    _: str = Depends(require_core),
+) -> list[FineDTO]:
+    """Неоплаченные штрафы, которые числятся за самим водителем, — для бота."""
+    rows = await fines_service.list_fleet_fines(session, driver_id=driver_id)
+    return [_fine_dto(fine, plate) for fine, plate in rows]
+
+
 @router.post("/fines/check", response_model=TaskRunDTO, status_code=202)
 async def check_fines_now(
     session: AsyncSession = Depends(get_session),

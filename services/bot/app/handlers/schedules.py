@@ -1,7 +1,7 @@
 """Админ: настройка индивидуальных графиков платежей (FR-SCH-1..5)."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from aiogram import F, Router
@@ -11,6 +11,7 @@ from aiogram.types import CallbackQuery, Message
 from app.callbacks import ScheduleCB
 from app.client import ApiClient, ApiError
 from app.filters import IsAdmin
+from app.fines_view import LOCAL_TZ
 from app.keyboards.admin import BTN_SCHEDULES, admin_menu
 from app.keyboards.schedules import drivers_list_kb, period_kb, start_date_kb
 from app.states.schedule import SetSchedule
@@ -23,9 +24,9 @@ router.callback_query.filter(IsAdmin)
 # задача, разовый прогон — кнопкой «Проверить сейчас» в веб-админке.
 
 
-def _today_utc() -> datetime:
-    now = datetime.now(timezone.utc)
-    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+def _today() -> datetime:
+    """Сегодня по часам парка: ночью по Бишкеку в UTC ещё вчерашнее число."""
+    return datetime.now(LOCAL_TZ)
 
 
 def _fmt_money(value: object) -> str:
@@ -127,7 +128,7 @@ async def set_amount(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(ScheduleCB.filter(F.action == "start_today"))
 async def start_today(query: CallbackQuery, state: FSMContext, api: ApiClient) -> None:
-    await _finish(query.message, state, api, _today_utc(), tg_id=query.from_user.id)
+    await _finish(query.message, state, api, _today(), tg_id=query.from_user.id)
     await query.answer()
 
 
@@ -139,7 +140,7 @@ async def start_tomorrow(
         query.message,
         state,
         api,
-        _today_utc() + timedelta(days=1),
+        _today() + timedelta(days=1),
         tg_id=query.from_user.id,
     )
     await query.answer()
@@ -153,7 +154,7 @@ async def start_manual(message: Message, state: FSMContext, api: ApiClient) -> N
         await message.answer("Неверный формат. Введите дату как ДД.ММ.ГГГГ.")
         return
     await _finish(
-        message, state, api, d.replace(tzinfo=timezone.utc), tg_id=message.from_user.id
+        message, state, api, d.replace(tzinfo=LOCAL_TZ), tg_id=message.from_user.id
     )
 
 
@@ -202,9 +203,9 @@ def _due_line(status: dict) -> str:
     Дату первого платежа задают и задним числом — так заводят водителя, который
     уже должен. Долг/просрочку теперь считает core-api, тут только рендер.
     """
-    next_due = datetime.fromisoformat(status["next_due_date"])
+    next_due = datetime.fromisoformat(status["next_due_date"]).astimezone(LOCAL_TZ)
     if not status["is_overdue"]:
-        return f"Следующий платёж: {next_due:%d.%m.%Y}"
+        return f"Следующий платёж: {next_due:%d.%m.%Y}, до {next_due:%H:%M}"
     if status["overdue_days"] < 1:
         return (
             f"Первый платёж: {next_due:%d.%m.%Y}\n"

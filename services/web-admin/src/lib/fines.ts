@@ -63,7 +63,7 @@ export interface NewFineForm {
 }
 
 // Форма нового ручного штрафа → тело POST /cars/{id}/fines. Пустое не отправляем:
-// водитель по умолчанию — текущий водитель машины (решает сервер), дата — сейчас.
+// водитель по умолчанию — кто ездил на машине в тот день (решает сервер), дата — сейчас.
 export function buildFineCreate(v: NewFineForm): Record<string, string | number> {
   const amount = v.amount.trim().replace(/\s/g, "").replace(",", ".");
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) throw new Error("Сумма: нужно число, например 1500 или 1500.50");

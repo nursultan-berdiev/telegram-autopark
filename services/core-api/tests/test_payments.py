@@ -25,7 +25,8 @@ def test_parse_receipt():
         }
     )
     assert r.readable and r.amount == 1500.5 and r.currency == "UZS"
-    assert r.paid_at == datetime(2026, 7, 5, 14, 30)
+    # Пояса на чеке нет — это часы парка (UTC+6), а не UTC.
+    assert r.paid_at == datetime(2026, 7, 5, 8, 30, tzinfo=timezone.utc)
 
 
 def test_parse_receipt_unreadable():

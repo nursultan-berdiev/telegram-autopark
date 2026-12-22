@@ -151,7 +151,7 @@ function Totals<T extends { payments_count: number; total: string }>({
 }: {
   path: string;
   cols: Col<T>[];
-  rowKey: (r: T) => number;
+  rowKey: (r: T) => string | number;
   search: (r: T) => (string | null)[];
   placeholder: string;
 }) {
@@ -195,7 +195,16 @@ function Totals<T extends { payments_count: number; total: string }>({
 
 const BY_DRIVER: Col<DriverTotalRow>[] = [
   { key: "who", label: "Водитель", primary: true, render: (r) => <Link to={`/drivers/${r.driver_id}`}>{r.driver_name}</Link> },
-  { key: "car", label: "Машина", render: (r) => r.car_plate ?? <span className="muted">—</span> },
+  {
+    key: "car",
+    label: "Машина",
+    render: (r) => (
+      <span>
+        {r.car_id ? <Link to={`/cars/${r.car_id}`}>{r.car_plate}</Link> : <span className="muted">—</span>}
+        {r.car_id && !r.is_current ? <span className="muted"> · раньше</span> : null}
+      </span>
+    ),
+  },
   { key: "count", label: "Оплат", align: "right", render: (r) => r.payments_count },
   { key: "sum", label: "Сумма", align: "right", render: (r) => <b>{money(r.total)}</b> },
 ];
@@ -220,7 +229,7 @@ export default function Reports() {
       {tab === "upcoming" && <Upcoming />}
       {tab === "cars-drivers" && <CarsDrivers />}
       {tab === "by-driver" && (
-        <Totals<DriverTotalRow> path="/reports/by-driver" cols={BY_DRIVER} rowKey={(r) => r.driver_id} search={(r) => [r.driver_name, r.car_plate]} placeholder="Водитель или номер" />
+        <Totals<DriverTotalRow> path="/reports/by-driver" cols={BY_DRIVER} rowKey={(r) => `${r.driver_id}-${r.car_id}`} search={(r) => [r.driver_name, r.car_plate]} placeholder="Водитель или номер" />
       )}
       {tab === "by-car" && <Totals<CarTotalRow> path="/reports/by-car" cols={BY_CAR} rowKey={(r) => r.car_id} search={(r) => [r.plate]} placeholder="Номер машины" />}
     </>

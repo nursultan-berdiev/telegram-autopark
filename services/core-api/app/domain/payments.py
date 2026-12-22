@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Car, Driver, Payment, PaymentStatus
@@ -119,8 +120,54 @@ async def last_by_car(session: AsyncSession) -> dict[int, Payment]:
     return {payment.car_id: payment for payment in rows}
 
 
+@dataclass(frozen=True)
+class CarPaid:
+    """Сколько водитель заплатил за одну машину."""
+
+    car_id: int | None  # None — машину удалили
+    plate: str | None
+    is_current: bool
+    count: int
+    total: Decimal
+
+
+async def paid_by_car(
+    session: AsyncSession, driver_id: int | None = None
+) -> dict[int, list[CarPaid]]:
+    """Оплаты каждого водителя по машинам: текущая первой (и без оплат), дальше свежие.
+
+    У водителя без машины и без оплат список пустой.
+    """
+    paid_query = (
+        select(
+            Payment.driver_id, Payment.car_id, Car.plate,
+            func.count(Payment.id), func.sum(Payment.amount),
+        )
+        .join(Car, Car.id == Payment.car_id, isouter=True)
+        .group_by(Payment.driver_id, Payment.car_id, Car.plate)
+        .order_by(func.max(Payment.id).desc())
+    )
+    current_query = select(Driver.id, Car.id, Car.plate).join(Car, Car.id == Driver.car_id)
+    if driver_id is not None:
+        paid_query = paid_query.where(Payment.driver_id == driver_id)
+        current_query = current_query.where(Driver.id == driver_id)
+    current = {did: (car_id, plate) for did, car_id, plate in await session.execute(current_query)}
+
+    result: dict[int, list[CarPaid]] = {
+        did: [CarPaid(car_id, plate, True, 0, Decimal(0))] for did, (car_id, plate) in current.items()
+    }
+    for did, car_id, plate, count, total in await session.execute(paid_query):
+        rows = result.setdefault(did, [])
+        row = CarPaid(car_id, plate, False, count, Decimal(total or 0))
+        if did in current and current[did][0] == car_id:
+            rows[0] = replace(row, is_current=True)
+        else:
+            rows.append(row)
+    return result
+
+
 async def last_by_driver(session: AsyncSession) -> dict[int, Payment]:
-    """Последняя оплата каждого водителя — одним запросом."""
+    """Последняя оплата каждого водителя; у водителя с машиной — за эту машину."""
     ranked = (
         select(
             Payment.id,
@@ -131,6 +178,8 @@ async def last_by_driver(session: AsyncSession) -> dict[int, Payment]:
             )
             .label("rn"),
         )
+        .join(Driver, Driver.id == Payment.driver_id)
+        .where(or_(Driver.car_id.is_(None), Payment.car_id == Driver.car_id))
         .subquery()
     )
     rows = await session.scalars(

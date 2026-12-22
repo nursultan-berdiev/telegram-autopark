@@ -11,7 +11,7 @@ core-api проверяет админа по заголовку `X-TG-User-Id` 
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import httpx
@@ -166,3 +166,24 @@ async def test_quick_start_buttons_send_the_human_not_the_bot(handler_name):
     actor = api.called("set_schedule")[0][1]["tg_id"]
     assert actor == ACTOR, "в core-api ушёл бы tg_id бота, и тот ответил бы 403"
     assert actor != BOT_ID
+
+
+@pytest.mark.parametrize("handler_name, day", [("start_today", 23), ("start_tomorrow", 24)])
+async def test_start_day_is_park_day_even_at_night(monkeypatch, handler_name, day):
+    """В 02:00 по Бишкеку в UTC ещё вчера: «сегодня» не должно уезжать на день назад."""
+
+    class _Night(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, 20, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(schedules, "datetime", _Night)
+    api, state = FakeApi(set_schedule=SCHEDULE_RESPONSE), FakeState()
+    await state.update_data(driver_id=1, period="daily", amount=Decimal("1000"))
+
+    await getattr(schedules, handler_name)(
+        FakeCallback(message=FakeMessage(), from_user=FakeUser(id=ACTOR)), state, api
+    )
+
+    due = api.called("set_schedule")[0][1]["next_due_date"]
+    assert (due.astimezone(schedules.LOCAL_TZ).day, due.utcoffset()) == (day, timedelta(hours=6))

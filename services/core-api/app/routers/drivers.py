@@ -21,6 +21,7 @@ from app.errors import Conflict, NotFound
 from app.routers._dto import DRIVER_PROFILE_FIELDS, file_rev
 from app.routers.media import store_photo
 from contracts import (
+    DriverCarTotalDTO,
     DriverDTO,
     DriverOverviewDTO,
     DriverRegister,
@@ -137,6 +138,13 @@ async def get_driver(
         stats=DriverStatsDTO(
             payments_count=stats.payments_count,
             total_paid=Decimal(str(stats.total_paid)),
+            by_car=[
+                DriverCarTotalDTO(
+                    car_id=row.car_id, car_plate=row.plate, is_current=row.is_current,
+                    payments_count=row.count, total=row.total,
+                )
+                for row in stats.by_car
+            ],
         ),
     )
 

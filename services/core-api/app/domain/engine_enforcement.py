@@ -317,8 +317,8 @@ OVERDUE = Policy(
     fired_atype=AlertType.overdue_block_fired,
     unblock_atype=AlertType.overdue_unblock,
     failed_atype=AlertType.overdue_unblock_failed,
-    unblock_text="{plate}: оплата получена — двигатель разблокирован",
-    failed_text="{plate}: оплата получена, но авто-разблокировка не прошла — {reason}",
+    unblock_text="{plate}: долга за аренду нет — двигатель разблокирован",
+    failed_text="{plate}: долга за аренду нет, но авто-разблокировка не прошла — {reason}",
 )
 
 

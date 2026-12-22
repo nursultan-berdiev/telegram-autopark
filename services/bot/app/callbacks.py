@@ -107,6 +107,6 @@ class DocCB(CallbackData, prefix="doc"):
 class PhotoCB(CallbackData, prefix="ph"):
     """Фотоконтроль: сдача водителем и просмотр осмотров админом."""
 
-    action: str  # start | ok | issues | drivers | driver | open
+    action: str  # start | ok | issues | drivers | driver | past | open
     driver_id: int = 0
     insp_id: int = 0
